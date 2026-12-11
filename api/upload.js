@@ -1,0 +1,46 @@
+// Recebe dias completos lidos do Excel da E-Redes e grava-os sem duplicar.
+// Chave de cada dia: eredes:day:AAAA-MM-DD  (gravar o mesmo dia outra vez não cria duplicados).
+const db = require('../lib/db');
+
+const OK_LENGTHS = [92, 96, 100]; // 96 intervalos de 15 min; 92/100 nos dias de mudança de hora
+const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+
+module.exports = async (req, res) => {
+  if (req.method !== 'POST') return res.status(405).json({ error: 'Use POST.' });
+  if (!db.authOk(req, res)) return;
+  const days = req.body && req.body.days;
+  if (!Array.isArray(days) || days.length > 62) {
+    return res.status(400).json({ error: 'Pedido inválido (máx. 62 dias por envio).' });
+  }
+
+  const out = { added: 0, same: 0, updated: 0, kept: 0, rejected: [] };
+  const valid = [];
+  for (const d of days) {
+    const bad = (why) => out.rejected.push({ date: d && d.date, reason: why });
+    if (!d || !/^\d{4}-\d{2}-\d{2}$/.test(d.date)) { bad('data inválida'); continue; }
+    if (!Array.isArray(d.c) || !Array.isArray(d.i) || d.c.length !== d.i.length) { bad('leituras inválidas'); continue; }
+    if (!OK_LENGTHS.includes(d.c.length)) { bad(`dia incompleto (${d.c.length} leituras)`); continue; }
+    const nums = [...d.c, ...d.i];
+    if (!nums.every(v => typeof v === 'number' && isFinite(v) && v >= 0 && v < 100)) { bad('valores inválidos'); continue; }
+    valid.push({ date: d.date, c: d.c, i: d.i, s: d.s === 'R' ? 'R' : 'E' });
+  }
+
+  try {
+    const r = db.redis();
+    const existing = valid.length ? await r.mget(...valid.map(d => 'eredes:day:' + d.date)) : [];
+    const pipe = r.pipeline();
+    valid.forEach((d, idx) => {
+      const ex = existing[idx];
+      if (!ex) out.added++;
+      else if (same(ex.c, d.c) && same(ex.i, d.i)) { out.same++; return; }
+      else if (ex.s === 'R' && d.s === 'E') { out.kept++; return; } // nunca trocar dados reais por estimados
+      else out.updated++;
+      pipe.set('eredes:day:' + d.date, d);
+      pipe.zadd('eredes:days', { score: Number(d.date.replace(/-/g, '')), member: d.date });
+    });
+    await pipe.exec();
+    return res.status(200).json(out);
+  } catch (e) {
+    return res.status(500).json({ error: e.message });
+  }
+};

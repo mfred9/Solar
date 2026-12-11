@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Painel solar</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --tx:#1c2430; --mut:#667085; --bd:#e4e7ec;
+          --prod:#f5a623; --grid:#3b6fd4; --inj:#2fa36b; --house:#8a5cf6; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#12161c; --card:#1b2129; --tx:#e8ecf1; --mut:#97a1b0; --bd:#2a323d; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.45 system-ui,sans-serif; background:var(--bg); color:var(--tx); }
+  main { max-width:1000px; margin:0 auto; padding:20px 16px 48px; position:relative; }
+  .ver { position:absolute; top:14px; right:16px; font-size:12px; color:var(--mut); border:1px solid var(--bd); border-radius:999px; padding:2px 10px; background:var(--card); }
+  h1 { font-size:22px; margin:0 0 4px; } h2 { font-size:16px; margin:0 0 12px; }
+  .sub { color:var(--mut); margin:0 0 18px; }
+  .card { background:var(--card); border:1px solid var(--bd); border-radius:12px; padding:16px; margin-bottom:16px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin-bottom:16px; }
+  .kpi { background:var(--card); border:1px solid var(--bd); border-radius:12px; padding:12px 14px; }
+  .kpi b { display:block; font-size:24px; } .kpi span { color:var(--mut); font-size:13px; }
+  .row { display:flex; gap:12px; flex-wrap:wrap; align-items:center; }
+  input, select { padding:8px; border:1px solid var(--bd); border-radius:8px; background:var(--card); color:var(--tx); font:inherit; }
+  .msg { padding:10px 12px; border-radius:8px; background:#fff4e5; color:#7a4a00; margin-bottom:16px; white-space:pre-line; }
+  .msg.ok { background:#e8f6ee; color:#14532d; }
+  .chart { position:relative; height:320px; }
+  table { border-collapse:collapse; width:100%; } td,th { text-align:left; padding:6px 8px; border-bottom:1px solid var(--bd); }
+  .hide { display:none; }
+</style>
+</head>
+<body>
+<main>
+  <div class="ver" id="ver"></div>
+  <h1>Painel solar</h1>
+  <p class="sub">Produção (Fox ESS) e rede (E-Redes), com histórico guardado.</p>
+
+  <div class="card">
+    <div class="row">
+      <label>Palavra-passe: <input type="password" id="pw" placeholder="se definida"></label>
+      <label>Adicionar Excel(s) da E-Redes: <input type="file" id="file" accept=".xlsx" multiple></label>
+      <label>Ver: <select id="sel"></select></label>
+    </div>
+  </div>
+
+  <div id="msg" class="msg hide"></div>
+
+  <div id="out" class="hide">
+    <h2 id="title"></h2>
+    <div class="grid" id="kpis"></div>
+    <div class="card"><h2 id="t1"></h2><div class="chart"><canvas id="c1"></canvas></div></div>
+    <div class="card" id="hourCard"><h2>Perfil médio por hora do dia (kWh, rede)</h2><div class="chart"><canvas id="c2"></canvas></div></div>
+    <div class="card" id="table"></div>
+  </div>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="version.js"></script>
+<script src="eredes.js"></script>
+<script>
+const MESES = ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+const $ = id => document.getElementById(id);
+const fmt = (n, d = 1) => n.toLocaleString('pt-PT', { minimumFractionDigits: d, maximumFractionDigits: d });
+const sum = a => a.reduce((x, y) => x + y, 0);
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+let ALL = [], charts = [], foxCache = {}, foxWarned = false;
+
+$('ver').textContent = 'v' + window.APP_VERSION;
+$('pw').value = sessionStorage.getItem('pw') || '';
+$('pw').addEventListener('change', () => { sessionStorage.setItem('pw', $('pw').value); refresh(); });
+$('sel').addEventListener('change', render);
+$('file').addEventListener('change', e => e.target.files.length && upload([...e.target.files]));
+
+function showMsg(t, ok) { $('msg').textContent = t; $('msg').classList.toggle('hide', !t); $('msg').classList.toggle('ok', !!ok); }
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, { ...opts, headers: { 'Content-Type': 'application/json', 'x-dash-password': $('pw').value } });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error((j.error || 'Erro ' + r.status) + (j.msg ? ` (${j.msg})` : ''));
+  return j;
+}
+
+async function upload(files) {
+  const tot = { added: 0, same: 0, updated: 0, kept: 0, rejected: [] };
+  const errs = [];
+  for (const f of files) {
+    try {
+      const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' });
+      const days = parseEredes(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true }));
+      for (let k = 0; k < days.length; k += 31) {
+        showMsg(`A enviar ${f.name}… ${Math.min(k + 31, days.length)}/${days.length} dias`);
+        const r = await api('/api/upload', { method: 'POST', body: JSON.stringify({ days: days.slice(k, k + 31) }) });
+        ['added', 'same', 'updated', 'kept'].forEach(x => tot[x] += r[x]);
+        tot.rejected.push(...r.rejected);
+      }
+    } catch (e) { errs.push(`${f.name}: ${e.message}`); }
+  }
+  $('file').value = '';
+  let t = `${tot.added} dias novos · ${tot.same} já existiam (iguais) · ${tot.updated} atualizados · ${tot.kept} mantidos (já eram reais) · ${tot.rejected.length} rejeitados`;
+  if (tot.rejected.length) t += '\nRejeitados: ' + tot.rejected.slice(0, 10).map(x => `${x.date} (${x.reason})`).join(', ') + (tot.rejected.length > 10 ? '…' : '');
+  if (errs.length) t += '\nErros: ' + errs.join(' | ');
+  showMsg(t, !errs.length && !tot.rejected.length);
+  await refresh(true);
+}
+
+async function refresh(keepMsg) {
+  try {
+    ALL = (await api('/api/data')).days;
+  } catch (e) { return showMsg(e.message); }
+  if (!keepMsg) showMsg('');
+  const months = [...new Set(ALL.map(d => d.d.slice(0, 7)))].sort().reverse();
+  const years = [...new Set(months.map(m => m.slice(0, 4)))];
+  const prev = $('sel').value;
+  $('sel').innerHTML = years.map(y => `<option value="y:${y}">Ano ${y}</option>`).join('') +
+    months.map(m => `<option value="m:${m}">${MESES[+m.slice(5) - 1]} ${m.slice(0, 4)}</option>`).join('');
+  $('sel').value = [...$('sel').options].some(o => o.value === prev) ? prev : (months[0] ? 'm:' + months[0] : '');
+  if (!ALL.length) { $('out').classList.add('hide'); if (!keepMsg) showMsg('Ainda não há dados. Adicione o Excel da E-Redes.'); return; }
+  render();
+}
+
+async function getFox(ym) {
+  if (ym in foxCache) return foxCache[ym];
+  const [y, m] = ym.split('-').map(Number);
+  try { foxCache[ym] = await api(`/api/fox?year=${y}&month=${m}`); }
+  catch (e) {
+    foxCache[ym] = null;
+    if (!foxWarned) { foxWarned = true; showMsg('Sem dados da Fox (' + e.message + '). A mostrar só a E-Redes.'); }
+  }
+  return foxCache[ym];
+}
+const foxSeries = (days, fox, key) => fox && fox[key] ? days.map(d => fox[key][+d.d.slice(8) - 1] ?? 0) : null;
+
+function destroyCharts() { charts.forEach(c => c.destroy()); charts = []; }
+const opt = { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true, title: { display: true, text: 'kWh' } } } };
+const kpis = list => $('kpis').innerHTML = list.map(([v, l]) => `<div class="kpi"><b>${v}</b><span>${l}</span></div>`).join('');
+
+async function render() {
+  const v = $('sel').value; if (!v) return;
+  destroyCharts();
+  if (v[0] === 'm') await renderMonth(v.slice(2)); else await renderYear(v.slice(2));
+  $('out').classList.remove('hide');
+}
+
+function derived(gen, grid, inj) {
+  if (!gen) return null;
+  const tP = sum(gen), tG = sum(grid), tI = sum(inj), tH = tP + tG - tI; // sem bateria
+  return { tP, tH, auto: tP > 0 ? 100 * (tP - tI) / tP : null, self: tH > 0 ? 100 * (tH - tG) / tH : null };
+}
+const pct = x => x == null ? '–' : fmt(x, 0) + ' %';
+
+async function renderMonth(ym) {
+  const [y, m] = ym.split('-').map(Number);
+  const days = ALL.filter(d => d.d.startsWith(ym));
+  const fox = await getFox(ym);
+  const grid = days.map(d => d.c), inj = days.map(d => d.i);
+  const gen = foxSeries(days, fox, 'generation');
+  const house = gen ? days.map((_, i) => gen[i] + grid[i] - inj[i]) : null;
+  const dv = derived(gen, grid, inj);
+  const nDays = new Date(y, m, 0).getDate();
+
+  $('title').textContent = `${MESES[m - 1]} ${y}` + (days.length < nDays ? ` — ${days.length} de ${nDays} dias com dados` : '');
+  const k = [[fmt(sum(grid), 0) + ' kWh', 'Comprado à rede'], [fmt(sum(inj), 0) + ' kWh', 'Injetado na rede'],
+             [fmt(Math.max(...days.map(d => d.p)), 2) + ' kW', 'Pico de consumo (15 min)']];
+  if (dv) k.unshift([fmt(dv.tP, 0) + ' kWh', 'Produção solar'], [fmt(dv.tH, 0) + ' kWh', 'Consumo total da casa'],
+                    [pct(dv.auto), 'Autoconsumo (da produção)'], [pct(dv.self), 'Autossuficiência (do consumo)']);
+  kpis(k);
+
+  $('t1').textContent = 'Por dia (kWh)';
+  const ds = [{ label: 'Comprado à rede', data: grid, backgroundColor: css('--grid'), type: 'bar' },
+              { label: 'Injetado', data: inj, backgroundColor: css('--inj'), type: 'bar' }];
+  if (gen) ds.push({ label: 'Produção', data: gen, borderColor: css('--prod'), type: 'line', tension: .25, pointRadius: 2 },
+                   { label: 'Consumo da casa', data: house, borderColor: css('--house'), type: 'line', tension: .25, pointRadius: 2 });
+  charts.push(new Chart($('c1'), { data: { labels: days.map(d => d.d.slice(8)), datasets: ds }, options: opt }));
+
+  $('hourCard').classList.remove('hide');
+  const n = days.length;
+  charts.push(new Chart($('c2'), { type: 'bar', options: opt, data: { labels: [...Array(24).keys()].map(h => h + 'h'), datasets: [
+    { label: 'Consumo da rede', data: [...Array(24).keys()].map(h => sum(days.map(d => d.h[h])) / n), backgroundColor: css('--grid') },
+    { label: 'Injeção', data: [...Array(24).keys()].map(h => sum(days.map(d => d.j[h])) / n), backgroundColor: css('--inj') } ] } }));
+
+  const fG = foxSeries(days, fox, 'gridConsumption'), fI = foxSeries(days, fox, 'feedin');
+  $('table').innerHTML = fG && fI ? `<h2>Conferência E-Redes vs Fox</h2><table>
+    <tr><th></th><th>E-Redes</th><th>Fox</th><th>Diferença</th></tr>
+    <tr><td>Comprado à rede</td><td>${fmt(sum(grid))}</td><td>${fmt(sum(fG))}</td><td>${fmt(sum(fG) - sum(grid))}</td></tr>
+    <tr><td>Injetado</td><td>${fmt(sum(inj))}</td><td>${fmt(sum(fI))}</td><td>${fmt(sum(fI) - sum(inj))}</td></tr></table>
+    <p class="sub">kWh, só dos dias com dados da E-Redes. Pequenas diferenças são normais (contador da rede vs medição do inversor).</p>` : '';
+}
+
+async function renderYear(y) {
+  const months = [...new Set(ALL.filter(d => d.d.startsWith(y)).map(d => d.d.slice(0, 7)))].sort();
+  showMsg('A carregar dados da Fox…');
+  const rows = [];
+  for (const ym of months) {
+    const days = ALL.filter(d => d.d.startsWith(ym));
+    const grid = sum(days.map(d => d.c)), inj = sum(days.map(d => d.i));
+    const gen = foxSeries(days, await getFox(ym), 'generation');
+    rows.push({ ym, n: days.length, nDays: new Date(+y, +ym.slice(5), 0).getDate(), grid, inj, gen: gen ? sum(gen) : null });
+  }
+  if (!foxWarned) showMsg('');
+  const hasFox = rows.every(r => r.gen != null);
+  rows.forEach(r => { r.house = r.gen != null ? r.gen + r.grid - r.inj : null; });
+  const T = k => sum(rows.map(r => r[k]));
+  $('title').textContent = `Ano ${y}`;
+  const k = [[fmt(T('grid'), 0) + ' kWh', 'Comprado à rede'], [fmt(T('inj'), 0) + ' kWh', 'Injetado na rede']];
+  if (hasFox) {
+    const dv = derived([T('gen')], [T('grid')], [T('inj')]);
+    k.unshift([fmt(dv.tP, 0) + ' kWh', 'Produção solar'], [fmt(dv.tH, 0) + ' kWh', 'Consumo total da casa'],
+              [pct(dv.auto), 'Autoconsumo (da produção)'], [pct(dv.self), 'Autossuficiência (do consumo)']);
+  }
+  kpis(k);
+
+  $('t1').textContent = 'Por mês (kWh)';
+  const ds = [{ label: 'Comprado à rede', data: rows.map(r => r.grid), backgroundColor: css('--grid'), type: 'bar' },
+              { label: 'Injetado', data: rows.map(r => r.inj), backgroundColor: css('--inj'), type: 'bar' }];
+  if (hasFox) ds.push({ label: 'Produção', data: rows.map(r => r.gen), borderColor: css('--prod'), type: 'line', tension: .25 },
+                      { label: 'Consumo da casa', data: rows.map(r => r.house), borderColor: css('--house'), type: 'line', tension: .25 });
+  charts.push(new Chart($('c1'), { data: { labels: rows.map(r => MESES[+r.ym.slice(5) - 1].slice(0, 3)), datasets: ds }, options: opt }));
+  $('hourCard').classList.add('hide');
+
+  $('table').innerHTML = `<h2>Resumo mensal (kWh)</h2><table><tr><th>Mês</th><th>Dias</th><th>Rede</th><th>Injetado</th><th>Produção</th><th>Consumo casa</th></tr>` +
+    rows.map(r => `<tr><td>${MESES[+r.ym.slice(5) - 1]}</td><td>${r.n}/${r.nDays}</td><td>${fmt(r.grid, 0)}</td><td>${fmt(r.inj, 0)}</td><td>${r.gen != null ? fmt(r.gen, 0) : '–'}</td><td>${r.house != null ? fmt(r.house, 0) : '–'}</td></tr>`).join('') + '</table>';
+}
+
+refresh();
+</script>
+</body>
+</html>
