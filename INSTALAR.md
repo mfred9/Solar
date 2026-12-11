@@ -1,4 +1,4 @@
-# Painel solar v1.2 — como instalar
+# Painel solar v1.3 — como instalar
 
 Fox ESS (produção, automático) + E-Redes (rede, por upload de Excel), com histórico guardado numa base de dados da Vercel.
 
@@ -9,9 +9,11 @@ eredes.js       leitura do Excel da E-Redes
 version.js      número da versão (aparece no canto superior direito)
 package.json    dependência da base de dados
 lib/db.js       ligação à base de dados + palavra-passe
+lib/fox.js      chamada à FoxESS Cloud
 api/fox.js      vai buscar a produção à Fox
 api/upload.js   grava os dias do Excel sem duplicar
 api/data.js     devolve os dados guardados ao painel
+api/status.js   estado da API Fox e da base de dados (indicadores no topo)
 ```
 
 ## 1. GitHub
@@ -37,7 +39,7 @@ A Vercel acrescenta sozinha as variáveis de ligação (`KV_REST_API_URL` e `KV_
 *Deployments → ⋯ → Redeploy*, para as variáveis passarem a valer.
 
 ## 6. Primeiro uso
-1. Abra o site, escreva a palavra-passe (fica guardada só nesta sessão do browser).
+1. Abra o site, clique em **⚙ Definições**, escreva a palavra-passe e carregue em Guardar (opcionalmente «Lembrar neste dispositivo»). Se o painel responder «Palavra-passe inválida», as Definições abrem sozinhas.
 2. Em «Adicionar Excel(s)», escolha o ficheiro (ou vários, ou um com vários meses).
 3. Aparece um resumo, por exemplo: `300 dias novos · 0 já existiam · 0 atualizados · 0 mantidos · 1 rejeitado`.
 4. Escolha em «Ver» um mês ou o ano completo.
@@ -51,8 +53,11 @@ A Vercel acrescenta sozinha as variáveis de ligação (`KV_REST_API_URL` e `KV_
 ## Atualizar para uma nova versão
 Substitua os ficheiros no GitHub pelos do novo zip; a Vercel publica sozinha. Os dados guardados mantêm-se. A versão vê-se no canto superior direito.
 
+## Indicadores no topo
+O painel mostra sempre `API Fox: OK` ou `API Fox: ERRO — <motivo>`, e o mesmo para a base de dados. É verificado ao abrir a página e quando muda a palavra-passe.
+
 ## Se algo falhar
 - *«Base de dados não ligada»* → passo 4 e depois Redeploy.
-- *«Palavra-passe inválida»* → confirme `DASH_PASSWORD`, escreva-a no campo e carregue Enter.
+- *«Palavra-passe inválida»* → confirme `DASH_PASSWORD`, escreva-a em ⚙ Definições e carregue em Guardar.
 - *«A Fox devolveu um erro»* → confirme `FOX_API_KEY` e `FOX_SN`; copie aqui o código de erro (`errno`) que aparece.
 - Para testar a base de dados: abra `/api/data` no browser (com palavra-passe definida dará erro 401; sem ela deve mostrar `{"days":[...]}`).

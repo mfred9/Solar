@@ -26,6 +26,14 @@
   .msg.ok { background:#e8f6ee; color:#14532d; }
   .chart { position:relative; height:320px; }
   table { border-collapse:collapse; width:100%; } td,th { text-align:left; padding:6px 8px; border-bottom:1px solid var(--bd); }
+  .status { display:flex; gap:8px; flex-wrap:wrap; margin:0 0 16px; }
+  .pill { font-size:13px; padding:4px 12px; border-radius:999px; border:1px solid var(--bd); background:var(--card); }
+  .pill.ok { background:#e8f6ee; color:#14532d; border-color:#b7e1c8; }
+  .pill.err { background:#fdecea; color:#8a1c12; border-color:#f4b9b3; }
+  button { padding:8px 12px; border:1px solid var(--bd); border-radius:8px; background:var(--card); color:var(--tx); font:inherit; cursor:pointer; }
+  button.primary { background:var(--grid); color:#fff; border-color:var(--grid); }
+  dialog { border:1px solid var(--bd); border-radius:12px; background:var(--card); color:var(--tx); padding:20px; width:min(92vw,420px); }
+  dialog::backdrop { background:rgba(0,0,0,.4); }
   .hide { display:none; }
 </style>
 </head>
@@ -34,10 +42,14 @@
   <div class="ver" id="ver"></div>
   <h1>Painel solar</h1>
   <p class="sub">Produção (Fox ESS) e rede (E-Redes), com histórico guardado.</p>
+  <div class="status">
+    <span class="pill" id="stApi">API Fox: a verificar…</span>
+    <span class="pill" id="stDb">Base de dados: a verificar…</span>
+  </div>
 
   <div class="card">
     <div class="row">
-      <label>Palavra-passe: <input type="password" id="pw" placeholder="se definida"></label>
+      <button id="btnSet" type="button">⚙ Definições</button>
       <label>Adicionar Excel(s) da E-Redes: <input type="file" id="file" accept=".xlsx" multiple></label>
       <label>Ver: <select id="sel"></select></label>
     </div>
@@ -54,6 +66,18 @@
   </div>
 </main>
 
+
+<dialog id="dlg">
+  <h2>Definições</h2>
+  <label>Palavra-passe do painel<br><input type="password" id="pw" autocomplete="current-password" style="width:100%;margin-top:6px"></label>
+  <p class="sub" style="margin:8px 0">Só é necessária se definiu <code>DASH_PASSWORD</code> na Vercel. Protege os dados e os uploads.</p>
+  <label><input type="checkbox" id="rem"> Lembrar neste dispositivo</label>
+  <div class="row" style="margin-top:16px;justify-content:flex-end">
+    <button id="btnClose" type="button">Fechar</button>
+    <button id="btnSave" type="button" class="primary">Guardar</button>
+  </div>
+</dialog>
+
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script src="version.js"></script>
@@ -67,16 +91,42 @@ const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).
 let ALL = [], charts = [], foxCache = {}, foxWarned = false;
 
 $('ver').textContent = 'v' + window.APP_VERSION;
-$('pw').value = sessionStorage.getItem('pw') || '';
-$('pw').addEventListener('change', () => { sessionStorage.setItem('pw', $('pw').value); refresh(); });
+$('pw').value = localStorage.getItem('pw') || sessionStorage.getItem('pw') || '';
+$('rem').checked = !!localStorage.getItem('pw');
+const openSettings = () => { if (!$('dlg').open) $('dlg').showModal(); };
+$('btnSet').addEventListener('click', openSettings);
+$('btnClose').addEventListener('click', () => $('dlg').close());
+$('btnSave').addEventListener('click', () => {
+  sessionStorage.setItem('pw', $('pw').value);
+  if ($('rem').checked) localStorage.setItem('pw', $('pw').value); else localStorage.removeItem('pw');
+  $('dlg').close(); checkStatus(); refresh();
+});
+$('pw').addEventListener('keydown', e => { if (e.key === 'Enter') $('btnSave').click(); });
 $('sel').addEventListener('change', render);
 $('file').addEventListener('change', e => e.target.files.length && upload([...e.target.files]));
+
+function setPill(id, label, ok, text) {
+  const el = $(id);
+  el.className = 'pill ' + (ok ? 'ok' : 'err');
+  el.textContent = ok ? `${label}: OK` + (text ? ` (${text})` : '') : `${label}: ERRO — ${text}`;
+}
+async function checkStatus() {
+  try {
+    const r = await api('/api/status');
+    setPill('stApi', 'API Fox', r.fox.ok, r.fox.text);
+    setPill('stDb', 'Base de dados', r.db.ok, r.db.text);
+  } catch (e) {
+    setPill('stApi', 'API Fox', false, e.message);
+    setPill('stDb', 'Base de dados', false, e.message);
+  }
+}
 
 function showMsg(t, ok) { $('msg').textContent = t; $('msg').classList.toggle('hide', !t); $('msg').classList.toggle('ok', !!ok); }
 
 async function api(path, opts = {}) {
   const r = await fetch(path, { ...opts, headers: { 'Content-Type': 'application/json', 'x-dash-password': $('pw').value } });
   const j = await r.json().catch(() => ({}));
+  if (r.status === 401) openSettings();
   if (!r.ok) throw new Error((j.error || 'Erro ' + r.status) + (j.msg ? ` (${j.msg})` : ''));
   return j;
 }
@@ -125,6 +175,7 @@ async function getFox(ym) {
   try { foxCache[ym] = await api(`/api/fox?year=${y}&month=${m}`); }
   catch (e) {
     foxCache[ym] = null;
+    setPill('stApi', 'API Fox', false, e.message);
     if (!foxWarned) { foxWarned = true; showMsg('Sem dados da Fox (' + e.message + '). A mostrar só a E-Redes.'); }
   }
   return foxCache[ym];
@@ -222,6 +273,7 @@ async function renderYear(y) {
     rows.map(r => `<tr><td>${MESES[+r.ym.slice(5) - 1]}</td><td>${r.n}/${r.nDays}</td><td>${fmt(r.grid, 0)}</td><td>${fmt(r.inj, 0)}</td><td>${r.gen != null ? fmt(r.gen, 0) : '–'}</td><td>${r.house != null ? fmt(r.house, 0) : '–'}</td></tr>`).join('') + '</table>';
 }
 
+checkStatus();
 refresh();
 </script>
 </body>
