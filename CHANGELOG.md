@@ -1,5 +1,9 @@
 # Versões
 
+## v1.2
+- Corrigido: o ficheiro de vários meses (com a coluna «Contador») já é lido; as colunas são localizadas pelo nome do cabeçalho, por isso os dois formatos da E-Redes funcionam.
+- Um dia estimado que passe a real (mesmo com valores iguais) é atualizado; um dia real nunca é substituído por estimado.
+
 ## v1.1
 - Histórico guardado numa base de dados da Vercel (Upstash Redis).
 - Upload de um ou vários ficheiros (vários meses) com validação e sem duplicados.

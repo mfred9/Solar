@@ -1,4 +1,4 @@
-# Painel solar v1.1 — como instalar
+# Painel solar v1.2 — como instalar
 
 Fox ESS (produção, automático) + E-Redes (rede, por upload de Excel), com histórico guardado numa base de dados da Vercel.
 

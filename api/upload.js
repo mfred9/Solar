@@ -32,9 +32,9 @@ module.exports = async (req, res) => {
     valid.forEach((d, idx) => {
       const ex = existing[idx];
       if (!ex) out.added++;
-      else if (same(ex.c, d.c) && same(ex.i, d.i)) { out.same++; return; }
       else if (ex.s === 'R' && d.s === 'E') { out.kept++; return; } // nunca trocar dados reais por estimados
-      else out.updated++;
+      else if (same(ex.c, d.c) && same(ex.i, d.i) && ex.s === d.s) { out.same++; return; }
+      else out.updated++; // valores diferentes, ou o mesmo dia que passou de estimado a real
       pipe.set('eredes:day:' + d.date, d);
       pipe.zadd('eredes:days', { score: Number(d.date.replace(/-/g, '')), member: d.date });
     });
