@@ -1,0 +1,50 @@
+// Faturas da luz: só guarda números (período, kWh, valores), nunca nome, morada, NIF nem IBAN.
+// Chave: fatura:AAAA-MM-DD (início do período) — gravar a mesma fatura outra vez não duplica.
+const db = require('../lib/db');
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const money = v => typeof v === 'number' && isFinite(v) && v >= -100000 && v <= 100000;
+const days = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000) + 1;
+
+module.exports = async (req, res) => {
+  if (!db.authOk(req, res)) return;
+  try {
+    const r = db.redis();
+    const all = async () => {
+      const ids = await r.zrange('faturas', 0, -1);
+      const rows = ids.length ? await r.mget(...ids.map(i => 'fatura:' + i)) : [];
+      return rows.filter(Boolean);
+    };
+
+    if (req.method === 'GET') return res.status(200).json({ faturas: await all() });
+
+    if (req.method === 'POST') {
+      const b = req.body || {};
+      if (!DATE.test(b.ini) || !DATE.test(b.fim) || b.fim < b.ini || days(b.ini, b.fim) > 400) {
+        return res.status(400).json({ error: 'Período inválido.' });
+      }
+      for (const k of ['kwh', 'en', 'pot', 'tax', 'iva', 'total']) {
+        if (!money(b[k])) return res.status(400).json({ error: `Valor inválido em «${k}».` });
+      }
+      const outra = (await all()).find(f => f.ini !== b.ini && f.ini <= b.fim && f.fim >= b.ini);
+      if (outra) return res.status(409).json({ error: `Sobrepõe-se à fatura de ${outra.ini} a ${outra.fim}. Apague-a primeiro, se for engano.` });
+      const rec = { ini: b.ini, fim: b.fim, nf: String(b.nf || '').slice(0, 40), kwh: b.kwh, en: b.en, pot: b.pot, tax: b.tax, iva: b.iva, total: b.total };
+      const existed = await r.get('fatura:' + b.ini);
+      if (existed && JSON.stringify(existed) === JSON.stringify(rec)) return res.status(200).json({ status: 'same' });
+      await r.set('fatura:' + b.ini, rec);
+      await r.zadd('faturas', { score: Number(b.ini.replace(/-/g, '')), member: b.ini });
+      return res.status(200).json({ status: existed ? 'updated' : 'added' });
+    }
+
+    if (req.method === 'DELETE') {
+      const ini = req.query.ini;
+      if (!DATE.test(ini || '')) return res.status(400).json({ error: 'Data inválida.' });
+      await r.del('fatura:' + ini);
+      await r.zrem('faturas', ini);
+      return res.status(200).json({ deleted: true });
+    }
+    return res.status(405).json({ error: 'Método não suportado.' });
+  } catch (e) {
+    return res.status(500).json({ error: e.message });
+  }
+};

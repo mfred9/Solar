@@ -1,0 +1,56 @@
+// Faturas de venda do excedente (autofaturação): guarda só números (nº, data, períodos, kWh, preços, valores).
+// Chave: excedente:<nº da fatura> — gravar a mesma fatura outra vez não duplica.
+const db = require('../lib/db');
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const NF = /^[A-Za-z0-9.\/ -]{1,40}$/;
+const num = (v, max) => typeof v === 'number' && isFinite(v) && v >= 0 && v <= max;
+
+module.exports = async (req, res) => {
+  if (!db.authOk(req, res)) return;
+  try {
+    const r = db.redis();
+    const all = async () => {
+      const ids = await r.zrange('excedentes', 0, -1);
+      const rows = ids.length ? await r.mget(...ids.map(i => 'excedente:' + i)) : [];
+      return rows.filter(Boolean);
+    };
+
+    if (req.method === 'GET') return res.status(200).json({ excedentes: await all() });
+
+    if (req.method === 'POST') {
+      const b = req.body || {};
+      if (!NF.test(b.nf || '') || !DATE.test(b.data || '')) return res.status(400).json({ error: 'Número ou data da fatura inválidos.' });
+      if (!Array.isArray(b.lines) || !b.lines.length || b.lines.length > 60) return res.status(400).json({ error: 'Linhas inválidas.' });
+      for (const l of b.lines) {
+        if (!l || !DATE.test(l.ini) || !DATE.test(l.fim) || l.fim < l.ini || !num(l.kwh, 1e6) || !num(l.p, 10) || !num(l.v, 1e5)) {
+          return res.status(400).json({ error: 'Há uma linha inválida (datas, kWh, preço ou valor).' });
+        }
+      }
+      const others = (await all()).filter(f => f.nf !== b.nf);
+      for (const o of others) for (const a of o.lines) for (const l of b.lines) {
+        if (l.ini <= a.fim && l.fim >= a.ini) {
+          return res.status(409).json({ error: `Sobrepõe-se à fatura ${o.nf} (${a.ini} a ${a.fim}). Apague-a primeiro, se for engano.` });
+        }
+      }
+      const lines = b.lines.map(l => ({ ini: l.ini, fim: l.fim, kwh: l.kwh, p: l.p, v: l.v }));
+      const rec = { nf: b.nf, data: b.data, lines, kwh: +lines.reduce((s, l) => s + l.kwh, 0).toFixed(2), total: +lines.reduce((s, l) => s + l.v, 0).toFixed(2) };
+      const existed = await r.get('excedente:' + b.nf);
+      if (existed && JSON.stringify(existed) === JSON.stringify(rec)) return res.status(200).json({ status: 'same' });
+      await r.set('excedente:' + b.nf, rec);
+      await r.zadd('excedentes', { score: Number(b.data.replace(/-/g, '')), member: b.nf });
+      return res.status(200).json({ status: existed ? 'updated' : 'added' });
+    }
+
+    if (req.method === 'DELETE') {
+      const nf = req.query.nf;
+      if (!NF.test(nf || '')) return res.status(400).json({ error: 'Número inválido.' });
+      await r.del('excedente:' + nf);
+      await r.zrem('excedentes', nf);
+      return res.status(200).json({ deleted: true });
+    }
+    return res.status(405).json({ error: 'Método não suportado.' });
+  } catch (e) {
+    return res.status(500).json({ error: e.message });
+  }
+};

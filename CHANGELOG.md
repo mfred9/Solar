@@ -1,5 +1,14 @@
 # Versões
 
+## v1.4
+- Novo separador «Faturas»: importar PDF (EDP), confirmar valores, tabela das faturas importadas e tabela do valor mensal (divisão por consumo diário ou a meio), só com meses completos e linha de total.
+- Leitura testada em 6 faturas EDP (inclui fatura com várias linhas de consumo e desconto de 100% na potência).
+- Novo separador «Solar» (só API da Fox): cartões «Agora», curva do dia, produção diária do mês e produção mensal do ano.
+- Aplicação instalável (PWA): manifesto, ícones, service worker (abre sem rede; dados nunca em cache) e botão «Instalar» nas Definições.
+- Poupança: importação das faturas de venda do excedente (EZU), somada ao ganho total e ao retorno do investimento.
+- Novo separador «Poupança»: quadrado com o valor poupado, simulação das faturas sem painéis (só autoconsumo), gráfico mensal real vs sem painéis, tabela por fatura e retorno do investimento.
+- Separadores «Painel», «Solar», «Poupança» e «Faturas»; Definições passou para a barra dos separadores.
+
 ## v1.3
 - Indicadores no topo: API Fox OK/ERRO (com o motivo) e Base de dados OK/ERRO.
 - Menu «⚙ Definições» com a palavra-passe (opção de lembrar neste dispositivo); abre sozinho se a palavra-passe for inválida.

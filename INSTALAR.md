@@ -1,4 +1,4 @@
-# Painel solar v1.3 — como instalar
+# Painel solar v1.4 — como instalar
 
 Fox ESS (produção, automático) + E-Redes (rede, por upload de Excel), com histórico guardado numa base de dados da Vercel.
 
@@ -6,13 +6,18 @@ Fox ESS (produção, automático) + E-Redes (rede, por upload de Excel), com his
 ```
 index.html      painel
 eredes.js       leitura do Excel da E-Redes
-version.js      número da versão (aparece no canto superior direito)
+fatura.js       leitura do PDF da fatura e divisão por mês
+version.js      número da versão (canto superior direito; também versiona a cache da app)
 package.json    dependência da base de dados
+manifest.webmanifest, sw.js, icon-*.png, apple-touch-icon.png   a app instalável (PWA)
 lib/db.js       ligação à base de dados + palavra-passe
-lib/fox.js      chamada à FoxESS Cloud
+lib/fox.js      chamadas à FoxESS Cloud
 api/fox.js      vai buscar a produção à Fox
 api/upload.js   grava os dias do Excel sem duplicar
 api/data.js     devolve os dados guardados ao painel
+api/solar.js    curva do dia, potência atual e total da Fox
+api/fatura.js   guarda as faturas (só números)
+api/excedente.js guarda as faturas de venda do excedente (só números)
 api/status.js   estado da API Fox e da base de dados (indicadores no topo)
 ```
 
@@ -43,6 +48,33 @@ A Vercel acrescenta sozinha as variáveis de ligação (`KV_REST_API_URL` e `KV_
 2. Em «Adicionar Excel(s)», escolha o ficheiro (ou vários, ou um com vários meses).
 3. Aparece um resumo, por exemplo: `300 dias novos · 0 já existiam · 0 atualizados · 0 mantidos · 1 rejeitado`.
 4. Escolha em «Ver» um mês ou o ano completo.
+
+## Separador «Solar» (só API da Fox)
+- **Cartões:** potência agora, produção de hoje, do mês, do ano e total desde a instalação (este último só se a Fox o fornecer).
+- **Curva do dia:** produção, consumo da casa, compra à rede e injeção ao longo do dia (médias de 5 min), com setas e seletor de data.
+- **Produção diária** do mês escolhido, com média, melhor e pior dia.
+- **Produção mensal** do ano escolhido, com o acumulado.
+- A Fox limita as chamadas por dia: o separador só consulta ao abrir e quando carrega em «Atualizar». Variáveis que o seu inversor não suporte aparecem como aviso no topo do separador; o resto continua a funcionar.
+- Se a hora do dia vier desfasada, defina a variável opcional `FOX_TZ` (por omissão, `Europe/Lisbon`).
+
+## Separador «Poupança»
+- **Quadrado grande:** o que os painéis pouparam nas faturas importadas (e, por baixo, uma estimativa do período ainda sem fatura).
+- **Como se calcula:** só conta o autoconsumo (produção da Fox − energia injetada). Simula-se cada fatura sem painéis: acrescenta-se ao consumo da rede os kWh autoconsumidos e recalculam-se energia, IEC e IVA (6% até 200 kWh por 30 dias, 23% acima). Potência e taxas fixas ficam iguais. O que a energia injetada rendeu vem à parte, das faturas de venda do excedente.
+- **Venda do excedente:** carregue o PDF da fatura de autofaturação (EZU); o painel mostra as linhas lidas, confirma e guarda só os números. A mesma fatura não duplica e faturas com períodos sobrepostos são recusadas. O valor recebido soma-se à poupança no quadrado grande, no gráfico e no retorno.
+- **Retorno do investimento:** escreva o valor investido (fica só guardado no seu browser) e o painel mostra quanto já recuperou e quando se paga, ao ritmo da média mensal.
+- Usa os dados da Fox (um relatório por mês, em cache 5 min), as faturas importadas e a injeção da E-Redes.
+
+## Instalar como aplicação (PWA)
+- **Android/Chrome:** abra o site → ⚙ Definições → «Instalar» (ou menu ⋮ → «Instalar aplicação»).
+- **iPhone/Safari:** Partilhar → «Adicionar ao ecrã principal».
+- **Computador (Chrome/Edge):** ícone de instalar na barra de endereço.
+- A app abre mesmo sem rede, mas os **dados** (Fox, base de dados) precisam de ligação e nunca ficam guardados no telemóvel. Ao publicar uma versão nova, a app atualiza-se sozinha na vez seguinte em que abrir com rede.
+
+## Separador «Faturas»
+1. Carregue o PDF da fatura (formato EDP Comercial). O painel lê-o no browser e mostra um formulário com os valores: confirme ou corrija e carregue em «Guardar fatura».
+2. Só ficam guardados números (período, kWh, valores). Nunca o nome, a morada, o NIF nem o IBAN.
+3. A chave é o início do período: guardar a mesma fatura outra vez só a atualiza. Uma fatura que se sobreponha a outra é recusada (apague a errada com «Apagar»).
+4. A tabela «Valor mensal» divide cada fatura pelos meses e **só mostra meses completos**: como as faturas fecham a dia 20, um mês só fica completo quando as faturas seguidas cobrem todos os seus dias (os incompletos são listados por baixo, sem contar para o total). Energia: segundo o consumo diário da E-Redes (dias sem dados usam a média dos restantes; sem dados nenhuns, igual por dia); potência e taxas: igual por dia; IVA: proporcional. Pode mudar para «A meio» no seletor.
 
 ## Regras do upload (sem duplicados)
 - A chave de cada registo é a **data**: enviar o mesmo ficheiro duas vezes não duplica nada.
