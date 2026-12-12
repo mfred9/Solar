@@ -1,5 +1,11 @@
 # Versões
 
+## v1.5
+- Novo desenho («Medidor»): verde-garrafa e cobre, tipo Barlow, separadores em pastilhas e os totais comprado/injetado em tambores de contador (o último, a vermelho, é a décima de kWh).
+- Corrigido: leitura das faturas de venda do excedente (EZU) com preços de 2 casas decimais («0,03 €»), como a de 2024; cada linha é confirmada por kWh × preço.
+- Novo separador «Potência»: pico do período, % da potência usada, leituras acima de 80/90/100 % por potência, 10 maiores picos e estimativa de poupança ao baixar a potência.
+- Poupança: o gráfico acumulado inclui a venda do excedente anterior ao primeiro mês; avisos em formato português.
+
 ## v1.4
 - Novo separador «Faturas»: importar PDF (EDP), confirmar valores, tabela das faturas importadas e tabela do valor mensal (divisão por consumo diário ou a meio), só com meses completos e linha de total.
 - Leitura testada em 6 faturas EDP (inclui fatura com várias linhas de consumo e desconto de 100% na potência).

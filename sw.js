@@ -26,7 +26,7 @@ self.addEventListener('fetch', e => {
     }).catch(() => caches.match(req).then(r => r || caches.match('index.html'))));
     return;
   }
-  if (url.hostname === 'cdnjs.cloudflare.com') { // bibliotecas com versão fixa: cache primeiro
+  if (url.hostname === 'cdnjs.cloudflare.com' || url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') { // bibliotecas e tipos de letra: cache primeiro
     e.respondWith(caches.match(req).then(hit => hit || fetch(req).then(res => {
       if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
       return res;

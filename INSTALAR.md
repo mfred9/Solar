@@ -1,4 +1,4 @@
-# Painel solar v1.4 — como instalar
+# Painel solar v1.5 — como instalar
 
 Fox ESS (produção, automático) + E-Redes (rede, por upload de Excel), com histórico guardado numa base de dados da Vercel.
 
@@ -16,6 +16,7 @@ api/fox.js      vai buscar a produção à Fox
 api/upload.js   grava os dias do Excel sem duplicar
 api/data.js     devolve os dados guardados ao painel
 api/solar.js    curva do dia, potência atual e total da Fox
+api/potencia.js maiores picos e contagem de leituras acima de limiares
 api/fatura.js   guarda as faturas (só números)
 api/excedente.js guarda as faturas de venda do excedente (só números)
 api/status.js   estado da API Fox e da base de dados (indicadores no topo)
@@ -63,6 +64,13 @@ A Vercel acrescenta sozinha as variáveis de ligação (`KV_REST_API_URL` e `KV_
 - **Venda do excedente:** carregue o PDF da fatura de autofaturação (EZU); o painel mostra as linhas lidas, confirma e guarda só os números. A mesma fatura não duplica e faturas com períodos sobrepostos são recusadas. O valor recebido soma-se à poupança no quadrado grande, no gráfico e no retorno.
 - **Retorno do investimento:** escreva o valor investido (fica só guardado no seu browser) e o painel mostra quanto já recuperou e quando se paga, ao ritmo da média mensal.
 - Usa os dados da Fox (um relatório por mês, em cache 5 min), as faturas importadas e a injeção da E-Redes.
+
+## Separador «Potência»
+- Escolha a potência contratada (por omissão 6,9 kVA). O painel usa as leituras de 15 min da E-Redes já guardadas.
+- Mostra o **pico do período**, quanto da potência usa, a **menor potência com 10 % de margem**, o gráfico do pico diário com as linhas das potências possíveis e uma tabela com o n.º de leituras acima de 80 %, 90 % e 100 % de cada potência.
+- Lista os 10 maiores picos (data, hora, kW).
+- **Poupar baixando a potência:** escolha a potência alternativa; o preço atual vem da última fatura. O preço alternativo é uma estimativa (assume preço proporcional aos kVA): escreva o preço real da sua tarifa no campo para afinar. A poupança é calculada com IVA a 23 %.
+- Limites: são médias de 15 min (o contador/disjuntor reage à potência instantânea) e só contam a energia vinda da rede. Confirme sempre com a comercializadora as condições de alteração da potência.
 
 ## Instalar como aplicação (PWA)
 - **Android/Chrome:** abra o site → ⚙ Definições → «Instalar» (ou menu ⋮ → «Instalar aplicação»).

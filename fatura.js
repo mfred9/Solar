@@ -6,6 +6,8 @@
   const pt = s => parseFloat(String(s).replace(/\./g, '').replace(',', '.'));
   const sum = a => a.reduce((x, y) => x + y, 0);
   const r2 = n => Math.round(n * 100) / 100;
+  const money = n => n.toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+  const kw = n => n.toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' kWh';
   const iso = (y, m, d) => `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 
   // extrai o texto de um PDF com pdf.js (lib = pdfjsLib)
@@ -86,15 +88,18 @@
     const x = { nf: '', data: '', lines: [], total: 0, kwh: 0, avisos: [] };
     const h = t.match(/Fatura\s+FT\s+([A-Z.]+\d+\/\d+)\s+de\s+(\d{2})\/(\d{2})\/(\d{4})/);
     if (h) { x.nf = 'FT ' + h[1]; x.data = `${h[4]}-${h[3]}-${h[2]}`; }
-    // o pdf.js pode trocar a ordem das colunas de uma linha: lê cada linha «Excedente…» por tipo de valor
+    // o pdf.js pode trocar a ordem das colunas de uma linha: lê cada linha «Excedente…» por tipo de valor.
+    // Os preços vêm com 2 a 6 casas («0,03 €», «0,030000 €»): dos montantes em € da linha,
+    // o preço unitário é o menor e o valor da linha é o maior (confirmado por kWh × preço).
     for (const line of t.split('\n').filter(l => /Excedente/.test(l))) {
       const dates = line.match(/\d{4}-\d{2}-\d{2}/g) || [];
-      const pr = line.match(/(\d[\d.]*,\d{4,6})\s*€/);
-      const val = line.match(/(-?\d[\d.]*,\d{2})\s*€/);
+      const amounts = [...line.matchAll(/(-?\d[\d.]*,\d{2,6})\s*€/g)].map(m => pt(m[1]));
       const q = line.match(/(\d[\d.]*,\d{2})(?!\d)(?!\s*[€%])/);
-      if (dates.length >= 2 && pr && val && q) {
-        const d = dates.slice(0, 2).sort();
-        x.lines.push({ ini: d[0], fim: d[1], kwh: pt(q[1]), p: pt(pr[1]), v: pt(val[1]) });
+      if (dates.length >= 2 && amounts.length >= 2 && q) {
+        const d = dates.slice(0, 2).sort(), kwh = pt(q[1]);
+        const price = Math.min(...amounts), value = Math.max(...amounts);
+        x.lines.push({ ini: d[0], fim: d[1], kwh, p: price, v: value });
+        if (Math.abs(kwh * price - value) > Math.max(0.02, kwh * 0.0051)) x.avisos.push(`Linha ${d[0]} a ${d[1]}: kWh × preço (${money(kwh * price)}) não bate com o valor (${money(value)}).`);
       }
     }
     x.total = r2(sum(x.lines.map(l => l.v)));
@@ -102,9 +107,9 @@
     if (!x.nf || !x.data) x.avisos.push('Não consegui ler o número ou a data da fatura.');
     if (!x.lines.length) x.avisos.push('Não encontrei linhas de excedente.');
     const tp = t.match(/Total Produzido:\s*(\d[\d.]*,\d{2})\s*kWh/);
-    if (tp && Math.abs(pt(tp[1]) - x.kwh) > 0.05) x.avisos.push(`A soma das linhas (${x.kwh} kWh) não bate com «Total Produzido» (${pt(tp[1])} kWh).`);
+    if (tp && Math.abs(pt(tp[1]) - x.kwh) > 0.05) x.avisos.push(`A soma das linhas (${kw(x.kwh)}) não bate com «Total Produzido» (${kw(pt(tp[1]))}).`);
     const tt = t.match(/Total\s*\(€\)\s*(\d[\d.]*,\d{2})/) || t.match(/(\d[\d.]*,\d{2})\s+\1\s+Mercadoria/);
-    if (tt && Math.abs(pt(tt[1]) - x.total) > 0.05) x.avisos.push(`A soma das linhas (${x.total} €) não bate com o total da fatura (${pt(tt[1])} €).`);
+    if (tt && Math.abs(pt(tt[1]) - x.total) > 0.05) x.avisos.push(`A soma das linhas (${money(x.total)}) não bate com o total da fatura (${money(pt(tt[1]))}).`);
     return x;
   }
 
