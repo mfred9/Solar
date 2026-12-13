@@ -1,4 +1,4 @@
-# Painel solar v1.5 — como instalar
+# Painel solar v1.6 — como instalar
 
 Fox ESS (produção, automático) + E-Redes (rede, por upload de Excel), com histórico guardado numa base de dados da Vercel.
 
@@ -71,6 +71,10 @@ A Vercel acrescenta sozinha as variáveis de ligação (`KV_REST_API_URL` e `KV_
 - Lista os 10 maiores picos (data, hora, kW).
 - **Poupar baixando a potência:** escolha a potência alternativa; o preço atual vem da última fatura. O preço alternativo é uma estimativa (assume preço proporcional aos kVA): escreva o preço real da sua tarifa no campo para afinar. A poupança é calculada com IVA a 23 %.
 - Limites: são médias de 15 min (o contador/disjuntor reage à potência instantânea) e só contam a energia vinda da rede. Confirme sempre com a comercializadora as condições de alteração da potência.
+
+## Aspeto e navegação (desenho «Sinal»)
+- Amarelo de sinalética e preto, tipo Archivo, numerais grandes e réguas grossas.
+- Os cinco separadores (Painel, Solar, Poupança, Potência, Faturas) ficam numa **barra fixa em baixo**; as ⚙ Definições estão na linha dos indicadores, junto ao topo.
 
 ## Instalar como aplicação (PWA)
 - **Android/Chrome:** abra o site → ⚙ Definições → «Instalar» (ou menu ⋮ → «Instalar aplicação»).

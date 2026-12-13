@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#0f3d33">
+<meta name="theme-color" content="#111111">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Solar">
@@ -12,64 +12,65 @@
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700&family=Barlow:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;900&family=Archivo+Narrow:wght@600;700&display=swap" rel="stylesheet">
 <title>Painel solar</title>
 <style>
-  :root { --bg:#0f3d33; --card:#1b5446; --tx:#e6efe9; --mut:#b9cfc4; --bd:#3d7a68;
-          --accent:#e0a15c; --prod:#ffcf4a; --grid:#e0a15c; --inj:#7fd1ae; --house:#b6c2ff; --drum:#0b0f0e; --red:#8f1d1d; }
+  :root { --bg:#ffd23f; --card:#fff; --tx:#111; --mut:#2b2b2b; --bd:#111; --accent:#111;
+          --grid:#1d3fbf; --inj:#ffd23f; --prod:#c1121f; --house:#111; --green:#0a6b3d; }
   * { box-sizing:border-box; }
-  body { margin:0; font:400 15px/1.45 Barlow,system-ui,sans-serif; background:var(--bg); color:var(--tx); }
-  main { max-width:1000px; margin:0 auto; padding:max(20px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(48px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); position:relative; }
-  .ver { position:absolute; top:max(22px, env(safe-area-inset-top)); right:max(16px, env(safe-area-inset-right)); font-size:13px; color:var(--accent); }
-  h1 { font:700 30px 'Barlow Condensed',sans-serif; letter-spacing:.5px; margin:0 0 2px; }
-  h2 { font:700 20px 'Barlow Condensed',sans-serif; margin:0 0 12px; }
-  .sub { color:var(--mut); margin:0 0 18px; }
-  .card { background:var(--card); border:1px solid var(--bd); border-radius:10px; padding:16px; margin-bottom:16px; }
+  body { margin:0; font:600 15px/1.4 'Archivo Narrow',system-ui,sans-serif; background:var(--bg); color:var(--tx); }
+  main { max-width:1000px; margin:0 auto; padding:0 max(16px, env(safe-area-inset-right)) calc(88px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+  .top { display:flex; align-items:baseline; justify-content:space-between; background:#111; color:#ffd23f; padding:max(14px, env(safe-area-inset-top)) 0 12px; margin:0 0 14px; box-shadow:0 0 0 100vmax #111; clip-path:inset(0 -100vmax); }
+  .ver { font-size:13px; color:#ffd23f; }
+  h1 { font:900 26px 'Archivo',sans-serif; margin:0; }
+  h2 { font:900 19px 'Archivo',sans-serif; margin:0 0 12px; }
+  .sub { color:var(--mut); margin:0 0 14px; }
+  .card { background:var(--card); border:3px solid var(--bd); padding:16px; margin-bottom:16px; }
   .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin-bottom:16px; }
-  .kpi { border:1px solid var(--bd); border-radius:8px; padding:12px 14px; }
-  .kpi b { display:block; font:700 30px/1.1 'Barlow Condensed',sans-serif; } .kpi span { color:var(--mut); font-size:13px; }
+  .kpi { border:3px solid var(--bd); padding:10px 12px; }
+  .kpi b { display:block; font:900 28px/1.1 'Archivo',sans-serif; } .kpi span { font-size:13px; }
   .row { display:flex; gap:12px; flex-wrap:wrap; align-items:center; }
-  input, select { padding:9px; border:1px solid var(--bd); border-radius:8px; background:var(--bg); color:var(--tx); font:inherit; color-scheme:dark; }
-  input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
-  .msg { padding:10px 12px; border-radius:8px; background:rgba(224,161,92,.16); color:#f6cf9e; border:1px solid rgba(224,161,92,.45); margin-bottom:16px; white-space:pre-line; }
-  .msg.ok { background:rgba(127,209,174,.14); color:#b4ead2; border-color:rgba(127,209,174,.4); }
+  input, select { padding:9px; border:2px solid var(--bd); border-radius:0; background:#fff; color:var(--tx); font:inherit; color-scheme:light; }
+  input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible { outline:3px solid #1d3fbf; outline-offset:2px; }
+  .msg { padding:10px 12px; background:#fff; border:3px solid #111; border-left-width:12px; color:#111; margin-bottom:16px; white-space:pre-line; }
+  .msg.ok { border-left-color:#0a6b3d; }
   .chart { position:relative; height:320px; }
-  table { border-collapse:collapse; width:100%; } td,th { text-align:left; padding:6px 8px; border-bottom:1px solid var(--bd); } th { color:var(--mut); font-weight:500; }
-  .status { display:flex; gap:8px; flex-wrap:wrap; margin:0 0 14px; }
-  .pill { font-size:13px; padding:4px 12px; border-radius:999px; border:1px solid var(--bd); }
-  .pill.ok { background:rgba(127,209,174,.14); color:#b4ead2; border-color:rgba(127,209,174,.4); }
-  .pill.err { background:rgba(255,120,120,.16); color:#ffc2c2; border-color:rgba(255,120,120,.45); }
-  button { padding:9px 14px; border:1px solid var(--bd); border-radius:8px; background:transparent; color:var(--tx); font:inherit; cursor:pointer; min-height:40px; }
-  button.primary { background:var(--accent); color:#0f3d33; border-color:var(--accent); font-weight:500; }
-  dialog { border:1px solid var(--bd); border-radius:12px; background:var(--card); color:var(--tx); padding:20px; width:min(92vw,420px); }
-  dialog::backdrop { background:rgba(0,0,0,.55); }
-  .tabs { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin:0 0 16px; }
-  button.tab { min-height:44px; padding:0 16px; border-radius:22px; border-color:transparent; }
-  button.tab.on { background:var(--accent); color:#0f3d33; font-weight:500; }
+  table { border-collapse:collapse; width:100%; } td,th { text-align:left; padding:6px 8px; border-bottom:1px solid #111; } th { font-weight:700; border-bottom:2px solid #111; }
+  .status { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin:0 0 14px; }
+  .pill { font-size:13px; padding:4px 10px; border:2px solid #111; background:#fff; color:#111; }
+  .pill.ok { border-color:#0a6b3d; color:#0a6b3d; font-weight:700; }
+  .pill.err { background:#c1121f; color:#fff; border-color:#111; }
+  #btnSet { margin-left:auto; }
+  button { padding:9px 14px; border:3px solid #111; border-radius:0; background:#fff; color:#111; font:700 14px 'Archivo Narrow',sans-serif; cursor:pointer; min-height:40px; }
+  button.primary { background:#111; color:#ffd23f; }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  dialog { border:4px solid #111; border-radius:0; background:#fff; color:#111; padding:20px; width:min(92vw,420px); }
+  dialog::backdrop { background:rgba(0,0,0,.6); }
+  .tabs { position:fixed; left:0; right:0; bottom:0; z-index:20; display:grid; grid-template-columns:repeat(5,1fr); background:#fff; border-top:6px solid #111; padding-bottom:env(safe-area-inset-bottom); }
+  button.tab { min-height:56px; padding:0 2px; border:0; border-radius:0; background:#fff; color:#111; font:700 12.5px 'Archivo Narrow',sans-serif; }
+  button.tab.on { background:#111; color:#ffd23f; }
   .fgrid { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin:10px 0; }
-  .fgrid label { font-size:13px; color:var(--mut); } .fgrid input { width:100%; margin-top:4px; }
+  .fgrid label { font-size:13px; } .fgrid input { width:100%; margin-top:4px; }
   .scroll { overflow-x:auto; } td.n, th.n { text-align:right; white-space:nowrap; }
   .bigrow { display:flex; gap:12px; flex-wrap:wrap; margin-bottom:16px; }
-  .big { flex:1 1 240px; border-radius:10px; padding:18px 20px; background:var(--drum); border:1px solid var(--bd); color:#f4f1ea; }
-  .big span { font-size:14px; color:var(--mut); } .big b { display:block; font:700 54px/1.05 'Barlow Condensed',sans-serif; color:var(--accent); margin:4px 0; } .big small { color:var(--mut); display:block; }
+  .big { flex:1 1 240px; padding:18px 20px; background:#111; color:#fff; border:3px solid #111; }
+  .big span { font-size:14px; } .big b { display:block; font:900 54px/1.05 'Archivo',sans-serif; color:#ffd23f; margin:4px 0; } .big small { display:block; }
   .bigrow .grid { flex:2 1 320px; margin:0; align-content:start; }
-  tr.est td { color:var(--mut); font-style:italic; }
-  .meter { background:var(--card); border:1px solid var(--bd); border-radius:10px; padding:16px; margin-bottom:16px; }
-  .meter .lab { margin:0 0 6px; } .meter .lab + .dr { margin-bottom:16px; } .meter .dr { white-space:nowrap; }
-  .d { display:inline-block; width:38px; height:56px; background:var(--drum); color:#f4f1ea; font:700 42px/56px 'Barlow Condensed',sans-serif; text-align:center; border-radius:3px; margin-right:3px; box-shadow:inset 0 10px 10px -8px #000, inset 0 -10px 10px -8px #000; }
-  .d.r { background:var(--red); }
-  @media (max-width:380px) { .d { width:32px; height:48px; font-size:36px; line-height:48px; } }
+  tr.est td { color:#3a3a3a; font-style:italic; }
+  .meter { border-bottom:6px solid #111; padding:4px 0 14px; margin-bottom:16px; }
+  .meter .l { display:block; font-size:15px; } .meter small { font-size:15px; }
+  .meter .n { display:block; font:900 clamp(56px,16vw,96px)/1 'Archivo',sans-serif; letter-spacing:-1px; margin:4px 0; } .meter .n em { font-style:normal; font-size:.32em; margin-left:8px; letter-spacing:0; }
   .hide { display:none; }
 </style>
 </head>
 <body>
 <main>
-  <div class="ver" id="ver"></div>
-  <h1>Painel solar</h1>
+  <header class="top"><h1>Painel solar</h1><span class="ver" id="ver"></span></header>
   <p class="sub">Produção (Fox ESS) e rede (E-Redes), com histórico guardado.</p>
   <div class="status">
     <span class="pill" id="stApi">API Fox: a verificar…</span>
     <span class="pill" id="stDb">Base de dados: a verificar…</span>
+    <button id="btnSet" type="button">⚙ Definições</button>
   </div>
 
   <div class="tabs">
@@ -78,8 +79,6 @@
     <button id="tabQ" type="button" class="tab">Poupança</button>
     <button id="tabW" type="button" class="tab">Potência</button>
     <button id="tabF" type="button" class="tab">Faturas</button>
-    <span style="flex:1"></span>
-    <button id="btnSet" type="button">⚙ Definições</button>
   </div>
 
   <div id="viewP">
@@ -252,10 +251,10 @@ const fmt = (n, d = 1) => n.toLocaleString('pt-PT', { minimumFractionDigits: d, 
 const sum = a => a.reduce((x, y) => x + y, 0);
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 let ALL = [], charts = [], foxCache = {}, foxWarned = false;
-if (window.Chart) { Chart.defaults.color = '#b9cfc4'; Chart.defaults.borderColor = 'rgba(230,239,233,.14)'; Chart.defaults.font.family = 'Barlow, system-ui, sans-serif'; }
-function drums(v) { const t = String(Math.round(v * 10)).padStart(6, '0').slice(-6); return [...t].map((c, i) => `<span class="d${i === 5 ? ' r' : ''}">${c}</span>`).join(''); }
+try { Chart.defaults.color = '#111'; Chart.defaults.borderColor = 'rgba(17,17,17,.18)'; Chart.defaults.font.family = "'Archivo Narrow', system-ui, sans-serif";
+  Chart.defaults.elements.bar.borderWidth = 2; Chart.defaults.elements.bar.borderColor = '#111'; } catch (e) { /* Chart.js ausente: sem gráficos */ }
 function setMeter(grid, inj, periodo) {
-  $('meter').innerHTML = `<div class="lab">Comprado à rede, ${periodo}, kWh</div><div class="dr">${drums(grid)}</div><div class="lab">Injetado na rede, kWh</div><div class="dr">${drums(inj)}</div>`;
+  $('meter').innerHTML = `<span class="l">Comprado à rede, ${periodo}</span><b class="n">${fmt(grid, 0)}<em>kWh</em></b><small>Injetado na rede: ${fmt(inj, 0)} kWh</small>`;
 }
 
 $('ver').textContent = 'v' + window.APP_VERSION;
@@ -308,9 +307,11 @@ async function upload(files) {
       const days = parseEredes(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true }));
       for (let k = 0; k < days.length; k += 31) {
         showMsg(`A enviar ${f.name}… ${Math.min(k + 31, days.length)}/${days.length} dias`);
-        const r = await api('/api/upload', { method: 'POST', body: JSON.stringify({ days: days.slice(k, k + 31) }) });
-        ['added', 'same', 'updated', 'kept'].forEach(x => tot[x] += r[x]);
-        tot.rejected.push(...r.rejected);
+        try { // um grupo que falhe não impede os seguintes
+          const r = await api('/api/upload', { method: 'POST', body: JSON.stringify({ days: days.slice(k, k + 31) }) });
+          ['added', 'same', 'updated', 'kept'].forEach(x => tot[x] += r[x]);
+          tot.rejected.push(...r.rejected);
+        } catch (e) { const m = `${f.name}: ${e.message}`; if (!errs.includes(m)) errs.push(m); }
       }
     } catch (e) { errs.push(`${f.name}: ${e.message}`); }
   }
@@ -594,7 +595,7 @@ async function solarDay() {
     if (r.gen) ds.push({ label: 'Produção', data: r.gen.map(v => v == null ? null : Math.max(0, v)), borderColor: css('--prod'), backgroundColor: css('--prod') + '55', fill: true, tension: .25 });
     if (r.load) ds.push({ label: 'Consumo da casa', data: r.load, borderColor: css('--house'), tension: .25 });
     if (r.grid) ds.push({ label: 'Compra à rede', data: r.grid, borderColor: css('--grid'), tension: .25 });
-    if (r.feedin) ds.push({ label: 'Injeção', data: r.feedin, borderColor: css('--inj'), tension: .25 });
+    if (r.feedin) ds.push({ label: 'Injeção', data: r.feedin, borderColor: css('--green'), tension: .25 });
     setChart('day', 'cs1', { type: 'line', data: { labels: r.t, datasets: ds }, options: lineOpt('kW') });
     const q = r.kwh || {}, parts = [];
     if (q.gen != null) parts.push(`Produzido ${fmt(q.gen, 1)} kWh`);
@@ -678,7 +679,7 @@ $('xPdf').addEventListener('change', async e => {
       (p.lines.length ? `<div class="scroll"><table><tr><th>Período</th><th class="n">kWh</th><th class="n">€/kWh</th><th class="n">Valor</th></tr>` +
         p.lines.map(l => `<tr><td>${fmtD(l.ini)} a ${fmtD(l.fim)}</td><td class="n">${fmt(l.kwh, 2)}</td><td class="n">${fmt(l.p, 3)}</td><td class="n">${fmtE(l.v)}</td></tr>`).join('') +
         `<tr><td><b>Total</b></td><td class="n"><b>${fmt(p.kwh, 2)}</b></td><td></td><td class="n"><b>${fmtE(p.total)}</b></td></tr></table></div>` : '') +
-      (p.avisos.length ? `<p class="sub" style="color:#f6cf9e">${p.avisos.join(' ')}</p>` : '') +
+      (p.avisos.length ? `<p class="sub" style="color:#c1121f">${p.avisos.join(' ')}</p>` : '') +
       `<div class="row" style="margin-top:10px"><button id="xSave" type="button" class="primary"${p.lines.length && p.nf && p.data ? '' : ' disabled'}>Guardar venda</button><button id="xCancel" type="button">Cancelar</button></div>`;
     $('xPrev').classList.remove('hide');
     $('xCancel').addEventListener('click', () => { $('xPrev').classList.add('hide'); $('xPdf').value = ''; XNEW = null; });
@@ -771,7 +772,7 @@ function renderSav() {
   setChart('q', 'cq1', { data: { labels: full.map(lab), datasets: [
     { type: 'bar', label: 'Fatura real', data: full.map(m => +m.total.toFixed(2)), backgroundColor: css('--grid') },
     { type: 'bar', label: 'Sem painéis', data: full.map(m => +(m.total + (monthSav[m.month] || 0)).toFixed(2)), backgroundColor: css('--prod') },
-    { type: 'line', label: hasRev ? 'Ganho acumulado (poupança + venda) €' : 'Poupança acumulada (€)', data: full.map(m => +(acc += (monthSav[m.month] || 0) + (monthRev[m.month] || 0)).toFixed(2)), borderColor: css('--inj'), yAxisID: 'y2', tension: .25 } ] },
+    { type: 'line', label: hasRev ? 'Ganho acumulado (poupança + venda) €' : 'Poupança acumulada (€)', data: full.map(m => +(acc += (monthSav[m.month] || 0) + (monthRev[m.month] || 0)).toFixed(2)), borderColor: css('--green'), yAxisID: 'y2', tension: .25 } ] },
     options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true, title: { display: true, text: '€ por mês' } },
       y2: { position: 'right', beginAtZero: true, grid: { drawOnChartArea: false }, title: { display: true, text: 'acumulado €' } } } } });
 
@@ -844,7 +845,7 @@ function renderPow() {
 
   // gráfico: pico diário + linhas das potências candidatas
   const days = ALL.map(d => d.d);
-  const lines = cands.map((p, i) => ({ type: 'line', label: `${fmt(p, 2)} kVA`, data: days.map(() => p), borderColor: ['#ff8a80', '#ffcf4a', '#b6c2ff', '#7fd1ae'][i % 4], borderDash: [6, 4], pointRadius: 0, borderWidth: 1.5 }));
+  const lines = cands.map((p, i) => ({ type: 'line', label: `${fmt(p, 2)} kVA`, data: days.map(() => p), borderColor: ['#c1121f', '#b45f00', '#1d3fbf', '#0a6b3d'][i % 4], borderDash: [6, 4], pointRadius: 0, borderWidth: 1.5 }));
   setChart('pow', 'cw1', { data: { labels: days.map(fmtD), datasets: [
     { type: 'bar', label: 'Pico do dia (kW)', data: ALL.map(d => +d.p.toFixed(2)), backgroundColor: css('--grid') }, ...lines ] },
     options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true, title: { display: true, text: 'kW (média de 15 min)' } }, x: { ticks: { maxTicksLimit: 10 } } } } });

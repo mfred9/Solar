@@ -1,5 +1,10 @@
 # Versões
 
+## v1.6
+- Novo desenho «Sinal» (amarelo e preto, numerais grandes, réguas grossas); separadores numa barra fixa em baixo; novos ícones.
+- Corrigido: o envio do Excel da E-Redes dava «Pipeline is empty» quando todos os dias já estavam guardados.
+- O envio do Excel continua nos grupos seguintes se um grupo falhar, e o erro aparece no resumo.
+
 ## v1.5
 - Novo desenho («Medidor»): verde-garrafa e cobre, tipo Barlow, separadores em pastilhas e os totais comprado/injetado em tambores de contador (o último, a vermelho, é a décima de kWh).
 - Corrigido: leitura das faturas de venda do excedente (EZU) com preços de 2 casas decimais («0,03 €»), como a de 2024; cada linha é confirmada por kWh × preço.
