@@ -29,6 +29,7 @@ module.exports = async (req, res) => {
     const r = db.redis();
     const existing = valid.length ? await r.mget(...valid.map(d => 'eredes:day:' + d.date)) : [];
     const pipe = r.pipeline();
+    let writes = 0;
     valid.forEach((d, idx) => {
       const ex = existing[idx];
       if (!ex) out.added++;
@@ -37,8 +38,9 @@ module.exports = async (req, res) => {
       else out.updated++; // valores diferentes, ou o mesmo dia que passou de estimado a real
       pipe.set('eredes:day:' + d.date, d);
       pipe.zadd('eredes:days', { score: Number(d.date.replace(/-/g, '')), member: d.date });
+      writes++;
     });
-    await pipe.exec();
+    if (writes) await pipe.exec(); // um pipeline vazio dá erro («Pipeline is empty») quando todos os dias já existem
     return res.status(200).json(out);
   } catch (e) {
     return res.status(500).json({ error: e.message });
