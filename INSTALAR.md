@@ -1,4 +1,4 @@
-# Painel solar v1.6 — como instalar
+# Painel solar v1.7 — como instalar
 
 Fox ESS (produção, automático) + E-Redes (rede, por upload de Excel), com histórico guardado numa base de dados da Vercel.
 
@@ -7,6 +7,7 @@ Fox ESS (produção, automático) + E-Redes (rede, por upload de Excel), com his
 index.html      painel
 eredes.js       leitura do Excel da E-Redes
 fatura.js       leitura do PDF da fatura e divisão por mês
+fluxo.js        lógica do fluxo de energia (produção, casa, rede)
 version.js      número da versão (canto superior direito; também versiona a cache da app)
 package.json    dependência da base de dados
 manifest.webmanifest, sw.js, icon-*.png, apple-touch-icon.png   a app instalável (PWA)
@@ -51,7 +52,10 @@ A Vercel acrescenta sozinha as variáveis de ligação (`KV_REST_API_URL` e `KV_
 4. Escolha em «Ver» um mês ou o ano completo.
 
 ## Separador «Solar» (só API da Fox)
-- **Cartões:** potência agora, produção de hoje, do mês, do ano e total desde a instalação (este último só se a Fox o fornecer).
+- **Três cartões «agora»**, cada um com a sua cor: **Produção** (vermelho), **Consumo da casa** (preto) e **Rede** (azul quando compra; verde quando injeta). Mostram a hora da leitura e há quantos minutos foi. Se a Fox não tiver medidor, o consumo e a rede aparecem como «—, sem medidor».
+- **Fluxo animado:** painéis, casa e rede ligados por setas animadas. Lógica: sol → casa = produção que não é injetada (limitada ao consumo); sol → rede = injeção; rede → casa = compra à rede. As setas só aparecem onde há fluxo (acima de 0,03 kW), ficam mais grossas e mais rápidas com mais potência, e mantêm a cabeça de seta mesmo com «reduzir movimento» ativo no telemóvel (aí ficam paradas). Uma frase por cima descreve o que se passa.
+- **Atualização automática de 5 em 5 minutos** enquanto o separador Solar está aberto e visível (pára ao sair ou com o ecrã desligado); «Atualizar» força já. As leituras da Fox chegam de poucos em poucos minutos, não ao segundo.
+- **Cartões do período:** produção de hoje, do mês, do ano e total desde a instalação (este último só se a Fox o fornecer).
 - **Curva do dia:** produção, consumo da casa, compra à rede e injeção ao longo do dia (médias de 5 min), com setas e seletor de data.
 - **Produção diária** do mês escolhido, com média, melhor e pior dia.
 - **Produção mensal** do ano escolhido, com o acumulado.

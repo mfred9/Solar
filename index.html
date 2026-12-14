@@ -60,6 +60,18 @@
   .meter { border-bottom:6px solid #111; padding:4px 0 14px; margin-bottom:16px; }
   .meter .l { display:block; font-size:15px; } .meter small { font-size:15px; }
   .meter .n { display:block; font:900 clamp(56px,16vw,96px)/1 'Archivo',sans-serif; letter-spacing:-1px; margin:4px 0; } .meter .n em { font-style:normal; font-size:.32em; margin-left:8px; letter-spacing:0; }
+  .nowrow { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-bottom:16px; }
+  .nt { border:3px solid #111; padding:10px 10px 8px; color:#fff; min-width:0; }
+  .nt span { font-size:13px; display:block; } .nt small { font-size:12px; display:block; opacity:.95; }
+  .nt b { display:block; font:900 clamp(21px,6.2vw,36px)/1.1 'Archivo',sans-serif; margin:2px 0; white-space:nowrap; }
+  .nt.p { background:#c1121f; } .nt.c { background:#111; color:#ffd23f; } .nt.g { background:#1d3fbf; } .nt.g.inj { background:#0a6b3d; }
+  #flow { max-width:520px; display:block; margin:0 auto; }
+  #flow text { font-family:'Archivo Narrow',sans-serif; font-weight:700; fill:#111; paint-order:stroke; stroke:#fff; stroke-width:4px; stroke-linejoin:round; }
+  #flow .big { font:900 17px 'Archivo',sans-serif; }
+  .fl { fill:none; stroke-linecap:round; stroke-dasharray:10 9; animation:fl var(--d,1.4s) linear infinite; }
+  .fl.off { stroke:#bdbdbd; stroke-width:3; stroke-dasharray:3 9; animation:none; }
+  @keyframes fl { to { stroke-dashoffset:-19; } }
+  @media (prefers-reduced-motion: reduce) { .fl { animation:none; } }
   .hide { display:none; }
 </style>
 </head>
@@ -104,6 +116,29 @@
   <div id="viewS" class="hide">
     <div id="msgS" class="msg hide"></div>
     <div class="row" style="margin-bottom:12px"><span class="sub" style="margin:0">Dados da Fox (API)</span><button id="sRefresh" type="button">Atualizar</button></div>
+    <div class="nowrow" id="nowRow"></div>
+    <div class="card" id="flowCard">
+      <div class="row" style="margin-bottom:6px"><h2 style="margin:0">Fluxo agora</h2><span class="sub" id="flowAge" style="margin:0"></span></div>
+      <p id="flowText" style="margin:0 0 8px"></p>
+      <svg id="flow" viewBox="0 0 360 250" width="100%" role="img" aria-label="Fluxo de energia entre painéis, casa e rede">
+        <defs>
+          <marker id="mR" viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse" markerWidth="18" markerHeight="18" orient="auto"><path d="M0 0L10 5L0 10z" fill="#c1121f"/></marker>
+          <marker id="mG" viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse" markerWidth="18" markerHeight="18" orient="auto"><path d="M0 0L10 5L0 10z" fill="#0a6b3d"/></marker>
+          <marker id="mB" viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse" markerWidth="18" markerHeight="18" orient="auto"><path d="M0 0L10 5L0 10z" fill="#1d3fbf"/></marker>
+        </defs>
+        <path id="fSC" class="fl off" d="M163 76 L90 152"/>
+        <path id="fSR" class="fl off" d="M197 76 L270 152"/>
+        <path id="fRC" class="fl off" d="M262 198 L114 198"/>
+        <g transform="translate(180,48)"><circle r="20" fill="#ffd23f" stroke="#111" stroke-width="3"/>
+          <path d="M0 -30V-38M0 30V38M-30 0H-38M30 0H38M-21 -21L-27 -27M21 -21L27 -27M-21 21L-27 27M21 21L27 27" stroke="#111" stroke-width="3" stroke-linecap="round"/></g>
+        <g transform="translate(70,205)"><path d="M-34 0V-28L0 -56L34 -28V0Z" fill="#fff" stroke="#111" stroke-width="3" stroke-linejoin="round"/></g>
+        <g transform="translate(290,205)"><path d="M-16 0L0 -56L16 0M-10 -20H10M-6 -38H6" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></g>
+        <text x="214" y="42">Produção</text><text id="vP" class="big" x="214" y="60">—</text>
+        <text x="70" y="228" text-anchor="middle">Casa</text><text id="vL" class="big" x="70" y="244" text-anchor="middle">—</text>
+        <text x="290" y="228" text-anchor="middle" id="lG">Rede</text><text id="vG" class="big" x="290" y="244" text-anchor="middle">—</text>
+        <text id="tSC" x="108" y="108" text-anchor="end"></text><text id="tSR" x="252" y="108"></text><text id="tRC" x="188" y="190" text-anchor="middle"></text>
+      </svg>
+    </div>
     <div class="grid" id="sKpis"></div>
 
     <div class="card">
@@ -244,6 +279,7 @@
 <script src="version.js"></script>
 <script src="eredes.js"></script>
 <script src="fatura.js"></script>
+<script src="fluxo.js"></script>
 <script>
 const MESES = ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
 const $ = id => document.getElementById(id);
@@ -451,7 +487,7 @@ const fmtD = d => d.split('-').reverse().join('/');
 function tab(v) {
   for (const k of ['P', 'S', 'Q', 'W', 'F']) { $('view' + k).classList.toggle('hide', v !== k); $('tab' + k).classList.toggle('on', v === k); }
   if (v === 'F') loadFat();
-  if (v === 'S' && !solarLoaded) { solarLoaded = true; loadSolar(); }
+  if (v === 'S') { if (!solarLoaded) { solarLoaded = true; loadSolar(); } startNow(); } else stopNow();
   if (v === 'Q') loadSav();
   if (v === 'W') loadPow();
 }
@@ -567,18 +603,16 @@ function shiftDay(n) {
 }
 async function loadSolar() {
   fxCache.clear(); sErrs.clear(); showMsg('', false, 'msgS');
-  await Promise.allSettled([solarCards(), solarDay(), solarMonth(), solarYear()]);
+  await Promise.allSettled([solarNow(), solarCards(), solarDay(), solarMonth(), solarYear()]);
 }
 
 async function solarCards() {
   const n = new Date(), y = n.getFullYear(), m = n.getMonth() + 1, d = n.getDate();
-  const [now, today, month, year, total] = await Promise.allSettled([
-    api('/api/solar?action=now'), foxGet(`/api/fox?year=${y}&month=${m}&day=${d}`),
+  const [today, month, year, total] = await Promise.allSettled([
+    foxGet(`/api/fox?year=${y}&month=${m}&day=${d}`),
     foxGet(`/api/fox?year=${y}&month=${m}`), foxGet(`/api/fox?year=${y}`), api('/api/solar?action=total')]);
   const val = (r, what) => { if (r.status === 'rejected') { if (what) sErr(what, r.reason); return null; } return r.value; };
   const k = [];
-  const nv = val(now, 'Agora');
-  if (nv && nv.gen != null) k.push([fmt(Math.max(0, nv.gen), 2) + ' kW', 'Potência agora' + (nv.time ? ` (${nv.time.slice(11)})` : '')]);
   const tv = val(today, 'Hoje'); if (tv && tv.generation) k.push([fmt(sum(tv.generation), 1) + ' kWh', 'Produção hoje']);
   const mv = val(month, 'Mês'); if (mv && mv.generation) k.push([fmt(sum(mv.generation), 0) + ' kWh', 'Este mês']);
   const yv = val(year, 'Ano'); if (yv && yv.generation) k.push([fmt(sum(yv.generation), 0) + ' kWh', 'Este ano']);
@@ -638,6 +672,47 @@ async function solarYear() {
     const best = gen.reduce((a, v, i) => (v > (a ? a.v : -1) ? { i, v } : a), null);
     $('sYearSum').textContent = `Total ${fmt(sum(gen), 0)} kWh` + (best && best.v > 0 ? ` · melhor mês: ${MESES[best.i]} (${fmt(best.v, 0)} kWh)` : '');
   } catch (e) { sErr('Produção mensal', e); }
+}
+
+// ---------- Agora: cartões e fluxo animado ----------
+let nowTimer = null;
+const kwTxt = v => v == null ? '—' : fmt(v, 2) + ' kW';
+function startNow() { stopNow(); nowTimer = setInterval(() => { if (!document.hidden) solarNow(); }, 300000); } // de 5 em 5 min
+function stopNow() { if (nowTimer) { clearInterval(nowTimer); nowTimer = null; } }
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('viewS').classList.contains('hide')) solarNow(); });
+
+async function solarNow() {
+  try { renderNow(await api('/api/solar?action=now')); } catch (e) { sErr('Agora', e); }
+}
+function renderNow(r) {
+  const f = EnergyFlow.compute(r), hora = r.time ? r.time.slice(11) : null;
+  let idade = '';
+  if (r.time) {
+    const t = new Date(+r.time.slice(0, 4), +r.time.slice(5, 7) - 1, +r.time.slice(8, 10), +r.time.slice(11, 13), +r.time.slice(14, 16));
+    const min = Math.round((Date.now() - t) / 60000);
+    if (min >= 0 && min < 1440) idade = min < 1 ? 'agora mesmo' : `há ${min} min` + (min > 20 ? ' (leitura antiga)' : '');
+  }
+  const sub = hora ? `às ${hora}${idade ? ', ' + idade : ''}` : 'sem leitura recente';
+  const gKind = f.mode === 'inject' ? 'inj' : '';
+  const gLabel = f.mode === 'inject' ? 'A injetar na rede' : f.mode === 'buy' ? 'A comprar à rede' : 'Rede agora';
+  const gVal = f.mode === 'inject' ? f.sr : f.mode === 'buy' ? f.rc : (f.meter ? 0 : null);
+  $('nowRow').innerHTML =
+    `<div class="nt p"><span>Produção agora</span><b>${r.gen == null ? '—' : kwTxt(f.P)}</b><small>${sub}</small></div>` +
+    `<div class="nt c"><span>Consumo da casa</span><b>${kwTxt(f.L)}</b><small>${f.L == null ? 'sem medidor' : sub}</small></div>` +
+    `<div class="nt g ${gKind}"><span>${gLabel}</span><b>${kwTxt(gVal)}</b><small>${gVal == null ? 'sem medidor' : sub}</small></div>`;
+  $('flowText').textContent = f.text;
+  $('flowAge').textContent = (hora ? `Leitura das ${hora}${idade ? ' (' + idade.replace(/ \(leitura antiga\)/, '') + ')' : ''}. ` : '') + 'Atualiza a cada 5 min.';
+  $('flow').setAttribute('aria-label', f.text);
+  $('vP').textContent = kwTxt(f.P); $('vL').textContent = kwTxt(f.L); $('vG').textContent = kwTxt(f.mode === 'inject' ? f.sr : f.rc);
+  $('lG').textContent = f.mode === 'inject' ? 'Rede (injeção)' : f.mode === 'buy' ? 'Rede (compra)' : 'Rede';
+  const set = (id, kw, color, mk, tid) => {
+    const el = $(id), on = (kw || 0) > 0.03;
+    el.setAttribute('class', 'fl' + (on ? '' : ' off'));
+    if (on) { el.style.stroke = color; el.style.strokeWidth = Math.min(14, 4 + kw * 2.2); el.style.setProperty('--d', Math.max(0.5, Math.min(3, 3 / (1 + kw))) + 's'); el.setAttribute('marker-end', `url(#${mk})`); }
+    else { el.style.stroke = ''; el.style.strokeWidth = ''; el.removeAttribute('marker-end'); }
+    $(tid).textContent = on ? kwTxt(kw) : '';
+  };
+  set('fSC', f.sc, '#c1121f', 'mR', 'tSC'); set('fSR', f.sr, '#0a6b3d', 'mG', 'tSR'); set('fRC', f.rc, '#1d3fbf', 'mB', 'tRC');
 }
 initSolar();
 

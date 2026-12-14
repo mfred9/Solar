@@ -1,5 +1,10 @@
 # Versões
 
+## v1.7
+- Solar: três cartões «agora» em cores diferentes (produção, consumo da casa, rede a comprar/injetar) e diagrama de fluxo animado painéis, casa e rede, com a lógica de repartição e uma frase explicativa.
+- Atualização automática de 5 em 5 minutos com o separador Solar aberto; mostra a hora e a idade da leitura.
+- Respeita «reduzir movimento» (setas sem animação).
+
 ## v1.6
 - Novo desenho «Sinal» (amarelo e preto, numerais grandes, réguas grossas); separadores numa barra fixa em baixo; novos ícones.
 - Corrigido: o envio do Excel da E-Redes dava «Pipeline is empty» quando todos os dias já estavam guardados.

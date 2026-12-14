@@ -1,7 +1,7 @@
 // Service worker do Painel solar: o painel abre mesmo sem rede; os DADOS nunca ficam em cache.
 importScripts('version.js'); // define self.APP_VERSION
 const CACHE = 'painel-solar-v' + self.APP_VERSION;
-const SHELL = ['./', 'index.html', 'eredes.js', 'fatura.js', 'version.js', 'manifest.webmanifest',
+const SHELL = ['./', 'index.html', 'eredes.js', 'fatura.js', 'fluxo.js', 'version.js', 'manifest.webmanifest',
                'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
