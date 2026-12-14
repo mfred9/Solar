@@ -28,7 +28,7 @@
   .card { background:var(--card); border:3px solid var(--bd); padding:16px; margin-bottom:16px; }
   .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin-bottom:16px; }
   .kpi { border:3px solid var(--bd); padding:10px 12px; }
-  .kpi b { display:block; font:900 28px/1.1 'Archivo',sans-serif; } .kpi span { font-size:13px; }
+  .kpi b { display:block; font:900 28px/1.1 'Archivo',sans-serif; } .kpi span { font-size:13px; font-weight:700; } .kpi small { display:block; font-size:12px; margin-top:4px; color:var(--mut); font-weight:600; line-height:1.3; }
   .row { display:flex; gap:12px; flex-wrap:wrap; align-items:center; }
   input, select { padding:9px; border:2px solid var(--bd); border-radius:0; background:#fff; color:var(--tx); font:inherit; color-scheme:light; }
   input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible { outline:3px solid #1d3fbf; outline-offset:2px; }
@@ -58,7 +58,7 @@
   .bigrow .grid { flex:2 1 320px; margin:0; align-content:start; }
   tr.est td { color:#3a3a3a; font-style:italic; }
   .meter { border-bottom:6px solid #111; padding:4px 0 14px; margin-bottom:16px; }
-  .meter .l { display:block; font-size:15px; } .meter small { font-size:15px; }
+  .meter .l { display:block; font-size:15px; } .meter small { font-size:15px; display:block; } .meter small.hint { font-size:13px; margin-top:6px; color:var(--mut); }
   .meter .n { display:block; font:900 clamp(56px,16vw,96px)/1 'Archivo',sans-serif; letter-spacing:-1px; margin:4px 0; } .meter .n em { font-style:normal; font-size:.32em; margin-left:8px; letter-spacing:0; }
   .nowrow { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-bottom:16px; }
   .nt { border:3px solid #111; padding:10px 10px 8px; color:#fff; min-width:0; }
@@ -290,7 +290,7 @@ let ALL = [], charts = [], foxCache = {}, foxWarned = false;
 try { Chart.defaults.color = '#111'; Chart.defaults.borderColor = 'rgba(17,17,17,.18)'; Chart.defaults.font.family = "'Archivo Narrow', system-ui, sans-serif";
   Chart.defaults.elements.bar.borderWidth = 2; Chart.defaults.elements.bar.borderColor = '#111'; } catch (e) { /* Chart.js ausente: sem gráficos */ }
 function setMeter(grid, inj, periodo) {
-  $('meter').innerHTML = `<span class="l">Comprado à rede, ${periodo}</span><b class="n">${fmt(grid, 0)}<em>kWh</em></b><small>Injetado na rede: ${fmt(inj, 0)} kWh</small>`;
+  $('meter').innerHTML = `<span class="l">Comprado à rede, ${periodo}</span><b class="n">${fmt(grid, 0)}<em>kWh</em></b><small>Injetado na rede: ${fmt(inj, 0)} kWh</small><small class="hint">Comprado: energia que a casa foi buscar à rede. Injetado: excedente que os painéis enviaram para a rede (dados da E-Redes).</small>`;
 }
 
 $('ver').textContent = 'v' + window.APP_VERSION;
@@ -390,7 +390,14 @@ const foxSeries = (days, fox, key) => fox && fox[key] ? days.map(d => fox[key][+
 
 function destroyCharts() { charts.forEach(c => c.destroy()); charts = []; }
 const opt = { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true, title: { display: true, text: 'kWh' } } } };
-const kpis = list => $('kpis').innerHTML = list.map(([v, l]) => `<div class="kpi"><b>${v}</b><span>${l}</span></div>`).join('');
+const kpis = list => $('kpis').innerHTML = list.map(([v, l, hint]) => `<div class="kpi"><b>${v}</b><span>${l}</span>${hint ? `<small>${hint}</small>` : ''}</div>`).join('');
+const HINT = {
+  prod: 'Energia gerada pelos painéis (medida pela Fox).',
+  casa: 'Tudo o que a casa gastou: produção + comprado à rede − injetado.',
+  auto: 'Parte da produção usada em casa. O resto foi injetado na rede.',
+  self: 'Parte do consumo coberta pelos painéis. O resto veio da rede.',
+  pico: 'Maior consumo vindo da rede num intervalo de 15 minutos.',
+};
 
 async function render() {
   const v = $('sel').value; if (!v) return;
@@ -417,9 +424,9 @@ async function renderMonth(ym) {
   const nDays = new Date(y, m, 0).getDate();
 
   $('title').textContent = `${MESES[m - 1]} ${y}` + (days.length < nDays ? ` — ${days.length} de ${nDays} dias com dados` : '');
-  const k = [[fmt(Math.max(...days.map(d => d.p)), 2) + ' kW', 'Pico de consumo (15 min)']];
-  if (dv) k.unshift([fmt(dv.tP, 0) + ' kWh', 'Produção solar'], [fmt(dv.tH, 0) + ' kWh', 'Consumo total da casa'],
-                    [pct(dv.auto), 'Autoconsumo (da produção)'], [pct(dv.self), 'Autossuficiência (do consumo)']);
+  const k = [[fmt(Math.max(...days.map(d => d.p)), 2) + ' kW', 'Pico de consumo (15 min)', HINT.pico]];
+  if (dv) k.unshift([fmt(dv.tP, 0) + ' kWh', 'Produção solar', HINT.prod], [fmt(dv.tH, 0) + ' kWh', 'Consumo total da casa', HINT.casa],
+                    [pct(dv.auto), 'Autoconsumo (da produção)', HINT.auto], [pct(dv.self), 'Autossuficiência (do consumo)', HINT.self]);
   kpis(k);
   setMeter(sum(grid), sum(inj), `${MESES[m - 1]} de ${y}`);
 
@@ -437,7 +444,8 @@ async function renderMonth(ym) {
     { label: 'Injeção', data: [...Array(24).keys()].map(h => sum(days.map(d => d.j[h])) / n), backgroundColor: css('--inj') } ] } }));
 
   const fG = foxSeries(days, fox, 'gridConsumption'), fI = foxSeries(days, fox, 'feedin');
-  $('table').innerHTML = fG && fI ? `<h2>Conferência E-Redes vs Fox</h2><table>
+  const foxSemMedidor = fG && fI && gen && sum(fG) < 0.05 && sum(fI) < 0.05 && sum(gen) > 1;
+  $('table').innerHTML = foxSemMedidor ? `<h2>Conferência E-Redes vs Fox</h2><p class="sub" style="margin:0">A Fox devolveu 0 para a compra à rede e para a injeção: o inversor não tem medidor (ou não está configurado), por isso só mede a produção. A rede e a injeção vêm da E-Redes, e o consumo da casa é calculado com elas. Não há conferência possível.</p>` : fG && fI ? `<h2>Conferência E-Redes vs Fox</h2><table>
     <tr><th></th><th>E-Redes</th><th>Fox</th><th>Diferença</th></tr>
     <tr><td>Comprado à rede</td><td>${fmt(sum(grid))}</td><td>${fmt(sum(fG))}</td><td>${fmt(sum(fG) - sum(grid))}</td></tr>
     <tr><td>Injetado</td><td>${fmt(sum(inj))}</td><td>${fmt(sum(fI))}</td><td>${fmt(sum(fI) - sum(inj))}</td></tr></table>
@@ -462,8 +470,8 @@ async function renderYear(y) {
   const k = [];
   if (hasFox) {
     const dv = derived([T('gen')], [T('grid')], [T('inj')]);
-    k.unshift([fmt(dv.tP, 0) + ' kWh', 'Produção solar'], [fmt(dv.tH, 0) + ' kWh', 'Consumo total da casa'],
-              [pct(dv.auto), 'Autoconsumo (da produção)'], [pct(dv.self), 'Autossuficiência (do consumo)']);
+    k.unshift([fmt(dv.tP, 0) + ' kWh', 'Produção solar', HINT.prod], [fmt(dv.tH, 0) + ' kWh', 'Consumo total da casa', HINT.casa],
+              [pct(dv.auto), 'Autoconsumo (da produção)', HINT.auto], [pct(dv.self), 'Autossuficiência (do consumo)', HINT.self]);
   }
   kpis(k);
   setMeter(T('grid'), T('inj'), `ano ${y}`);
@@ -626,10 +634,12 @@ async function solarDay() {
   try {
     const r = await api('/api/solar?action=day&date=' + date);
     const ds = [];
+    const nula = a => !a || a.every(v => v == null || Math.abs(v) < 0.03);
+    const semMedidor = !!(r.gen && r.gen.some(v => v > 0.3) && nula(r.load) && nula(r.grid) && nula(r.feedin));
     if (r.gen) ds.push({ label: 'Produção', data: r.gen.map(v => v == null ? null : Math.max(0, v)), borderColor: css('--prod'), backgroundColor: css('--prod') + '55', fill: true, tension: .25 });
-    if (r.load) ds.push({ label: 'Consumo da casa', data: r.load, borderColor: css('--house'), tension: .25 });
-    if (r.grid) ds.push({ label: 'Compra à rede', data: r.grid, borderColor: css('--grid'), tension: .25 });
-    if (r.feedin) ds.push({ label: 'Injeção', data: r.feedin, borderColor: css('--green'), tension: .25 });
+    if (r.load && !semMedidor) ds.push({ label: 'Consumo da casa', data: r.load, borderColor: css('--house'), tension: .25 });
+    if (r.grid && !semMedidor) ds.push({ label: 'Compra à rede', data: r.grid, borderColor: css('--grid'), tension: .25 });
+    if (r.feedin && !semMedidor) ds.push({ label: 'Injeção', data: r.feedin, borderColor: css('--green'), tension: .25 });
     setChart('day', 'cs1', { type: 'line', data: { labels: r.t, datasets: ds }, options: lineOpt('kW') });
     const q = r.kwh || {}, parts = [];
     if (q.gen != null) parts.push(`Produzido ${fmt(q.gen, 1)} kWh`);
@@ -637,7 +647,7 @@ async function solarDay() {
     if (q.grid != null) parts.push(`Rede ${fmt(q.grid, 1)} kWh`);
     if (q.feedin != null) parts.push(`Injetado ${fmt(q.feedin, 1)} kWh`);
     if (q.gen > 0 && q.feedin != null) parts.push(`Autoconsumo ${fmt(100 * (q.gen - q.feedin) / q.gen, 0)} %`);
-    $('sDaySum').textContent = r.t.length ? parts.join(' · ') + (r.partial ? ' (a Fox só devolveu a produção)' : '') : 'Sem dados da Fox para este dia.';
+    $('sDaySum').textContent = r.t.length ? parts.join(' · ') + (semMedidor ? '. A Fox não mede consumo nem rede (sem medidor): só há a curva de produção' : r.partial ? ' (a Fox só devolveu a produção)' : '') : 'Sem dados da Fox para este dia.';
   } catch (e) { sErr('Curva do dia', e); }
 }
 
@@ -685,7 +695,9 @@ async function solarNow() {
   try { renderNow(await api('/api/solar?action=now')); } catch (e) { sErr('Agora', e); }
 }
 function renderNow(r) {
-  const f = EnergyFlow.compute(r), hora = r.time ? r.time.slice(11) : null;
+  let known = false; try { known = localStorage.getItem('foxMeter') === 'no'; } catch (e) { /* sem armazenamento */ }
+  const f = EnergyFlow.compute(r, { knownNoMeter: known }), hora = r.time ? r.time.slice(11) : null;
+  try { if (f.noMeter) localStorage.setItem('foxMeter', 'no'); else if (f.meterOk) localStorage.setItem('foxMeter', 'yes'); } catch (e) { /* sem armazenamento */ }
   let idade = '';
   if (r.time) {
     const t = new Date(+r.time.slice(0, 4), +r.time.slice(5, 7) - 1, +r.time.slice(8, 10), +r.time.slice(11, 13), +r.time.slice(14, 16));
@@ -794,11 +806,12 @@ async function loadSav() {
   const auto = new Map(); let noInj = 0, foxInj = 0;
   for (const ym of months) {
     const r = rep[ym]; if (!r || !r.generation) continue;
+    const feedOk = !!(r.feedin && r.feedin.some(v => v > 0.05)); // sem medidor a Fox devolve zeros
     for (let dd = 1; dd <= new Date(+ym.slice(0, 4), +ym.slice(5), 0).getDate(); dd++) {
       const g = r.generation[dd - 1], date = `${ym}-${pad(dd)}`; if (g == null) continue;
       let inj;
       if (er.has(date)) inj = er.get(date).i;
-      else if (r.feedin && r.feedin[dd - 1] != null) { inj = r.feedin[dd - 1]; foxInj++; }
+      else if (feedOk && r.feedin[dd - 1] != null) { inj = r.feedin[dd - 1]; foxInj++; }
       else { inj = 0; noInj++; }
       auto.set(date, Math.max(0, g - inj));
     }

@@ -1,4 +1,4 @@
-# Painel solar v1.7 — como instalar
+# Painel solar v1.8 — como instalar
 
 Fox ESS (produção, automático) + E-Redes (rede, por upload de Excel), com histórico guardado numa base de dados da Vercel.
 
@@ -85,6 +85,9 @@ A Vercel acrescenta sozinha as variáveis de ligação (`KV_REST_API_URL` e `KV_
 - **iPhone/Safari:** Partilhar → «Adicionar ao ecrã principal».
 - **Computador (Chrome/Edge):** ícone de instalar na barra de endereço.
 - A app abre mesmo sem rede, mas os **dados** (Fox, base de dados) precisam de ligação e nunca ficam guardados no telemóvel. Ao publicar uma versão nova, a app atualiza-se sozinha na vez seguinte em que abrir com rede.
+
+## Sem medidor na Fox
+Se a Fox só mede a produção (sem medidor/pinça ligado ao inversor), devolve zeros para consumo, compra à rede e injeção. O painel deteta isso e usa a E-Redes para a rede e a injeção; os cartões «agora» mostram «sem medidor» para o consumo e a rede, e a curva do dia só tem a produção. Tudo o resto (Painel, Poupança, Potência, Faturas) continua a funcionar com a E-Redes.
 
 ## Separador «Faturas»
 1. Carregue o PDF da fatura (formato EDP Comercial). O painel lê-o no browser e mostra um formulário com os valores: confirme ou corrija e carregue em «Guardar fatura».

@@ -1,5 +1,9 @@
 # Versões
 
+## v1.8
+- Painel: cada cartão tem agora uma legenda de uma linha (Produção solar, Consumo total da casa, Autoconsumo, Autossuficiência, Pico de consumo) e o contador de comprado/injetado explica o que mede.
+- Deteção de «sem medidor» na Fox (a Fox devolve zeros para consumo, rede e injeção): a conferência E-Redes vs Fox explica em vez de mostrar diferenças falsas; os cartões «agora» mostram «sem medidor»; a curva do dia só desenha a produção; a Poupança não usa a injeção da Fox quando vem a zeros.
+
 ## v1.7
 - Solar: três cartões «agora» em cores diferentes (produção, consumo da casa, rede a comprar/injetar) e diagrama de fluxo animado painéis, casa e rede, com a lógica de repartição e uma frase explicativa.
 - Atualização automática de 5 em 5 minutos com o separador Solar aberto; mostra a hora e a idade da leitura.
