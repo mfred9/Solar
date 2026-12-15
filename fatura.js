@@ -129,10 +129,16 @@
   // Potência e taxas: por igual por dia. IVA: proporcional ao valor sem IVA de cada dia.
   // consByDay: Map 'AAAA-MM-DD' -> kWh comprados à rede nesse dia.
   // Devolve todos os meses tocados, com `full` = true só se os dias do mês estão todos cobertos por faturas.
-  const RANK = { consumo: 0, parcial: 1, meio: 2 };
+  const RANK = { consumo: 0, parcial: 1, meio: 2, manual: 3 };
   function splitMonthly(faturas, consByDay, method) {
     const months = {};
+    const mk = key => (months[key] = months[key] || { month: key, dias: 0, kwh: 0, en: 0, pot: 0, tax: 0, iva: 0, man: 0, manualDias: 0, mode: 'consumo' });
     for (const f of faturas) {
+      if (f.manual) { // só há total e kWh: reparte-se por igual por dia
+        const ml = daysBetween(f.ini, f.fim);
+        ml.forEach(d => { const mo = mk(d.slice(0, 7)); mo.dias++; mo.manualDias++; mo.kwh += f.kwh / ml.length; mo.man += f.total / ml.length; mo.mode = 'manual'; });
+        continue;
+      }
       const list = daysBetween(f.ini, f.fim), n = list.length;
       const covered = list.filter(d => consByDay.has(d));
       let mode = 'meio', w = list.map(() => 1);
@@ -145,8 +151,7 @@
       list.forEach((d, k) => {
         const e = f.en * w[k] / sw, p = f.pot / n, tx = f.tax / n, b = e + p + tx;
         const iva = base > 0 ? f.iva * b / base : 0;
-        const key = d.slice(0, 7);
-        const mo = (months[key] = months[key] || { month: key, dias: 0, kwh: 0, en: 0, pot: 0, tax: 0, iva: 0, mode: 'consumo' });
+        const mo = mk(d.slice(0, 7));
         mo.dias++; mo.kwh += f.kwh * w[k] / sw; mo.en += e; mo.pot += p; mo.tax += tx; mo.iva += iva;
         if (RANK[mode] > RANK[mo.mode]) mo.mode = mode;
       });
@@ -154,7 +159,7 @@
     return Object.values(months).sort((a, b) => a.month.localeCompare(b.month)).map(x => {
       const [y, m] = x.month.split('-').map(Number);
       const nd = new Date(Date.UTC(y, m, 0)).getUTCDate();
-      return { ...x, nd, full: x.dias === nd, total: x.en + x.pot + x.tax + x.iva };
+      return { ...x, nd, full: x.dias === nd, total: x.en + x.pot + x.tax + x.iva + x.man };
     });
   }
 
@@ -209,7 +214,45 @@
     return { rows, byDay, est };
   }
 
-  const api = { pdfToText, parseFatura, parseExcedente, daysBetween, splitMonthly, simulateNoSolar, savings };
+  // Linhas coladas de uma folha de cálculo: emitida, início, fim, dias, valor (€), consumo (kWh).
+  // Procura duas datas dd/mm/aaaa (se houver três, a primeira é a emissão) e, depois delas, dias, valor e kWh.
+  function parseManual(text) {
+    const rows = [];
+    for (const raw of String(text).split(/\r?\n/)) {
+      const line = raw.trim(); if (!line) continue;
+      const ds = [...line.matchAll(/(?<!\d)(\d{1,2})\/(\d{1,2})\/(\d{4})(?!\d)/g)];
+      if (ds.length < 2) continue;                       // cabeçalhos e linhas sem datas
+      const [a, c] = ds.length >= 3 ? [ds[1], ds[2]] : [ds[0], ds[1]];
+      const toIso = m => iso(+m[3], +m[2], +m[1]);
+      const r = { ini: toIso(a), fim: toIso(c), dias: null, total: null, kwh: null, avisos: [], ok: true };
+      const nums = [...line.slice(c.index + c[0].length).matchAll(/-?\d[\d.]*(?:,\d+)?/g)].map(m => pt(m[0]));
+      if (nums.length >= 3) [r.dias, r.total, r.kwh] = nums; else { r.ok = false; r.avisos.push('Faltam números (dias, valor, kWh).'); }
+      const valid = d => { const x = new Date(d + 'T00:00:00Z'); return !isNaN(x) && x.toISOString().slice(0, 10) === d; };
+      if (!valid(r.ini) || !valid(r.fim) || r.fim < r.ini) { r.ok = false; r.avisos.push('Datas inválidas.'); }
+      if (r.ok) {
+        if (!(r.total > 0) || !(r.kwh > 0)) { r.ok = false; r.avisos.push('Valor ou kWh inválidos.'); }
+        const incl = daysBetween(r.ini, r.fim).length;     // alguns registos contam fim − início, outros inclusivo
+        if (r.dias !== incl && r.dias !== incl - 1) r.avisos.push(`Dias (${r.dias}) não batem com o período (${incl}).`);
+      }
+      rows.push(r);
+    }
+    return rows;
+  }
+
+  // Períodos sem fatura entre a primeira e a última fatura importadas.
+  function gaps(faturas) {
+    const f = [...faturas].sort((x, y) => x.ini.localeCompare(y.ini)), out = [];
+    if (!f.length) return out;
+    let cursor = addDay(f[0].fim, 1);
+    for (let i = 1; i < f.length; i++) {
+      if (f[i].ini > cursor) out.push({ ini: cursor, fim: addDay(f[i].ini, -1) });
+      const nxt = addDay(f[i].fim, 1);
+      if (nxt > cursor) cursor = nxt;
+    }
+    return out.map(g => ({ ...g, dias: daysBetween(g.ini, g.fim).length }));
+  }
+
+  const api = { pdfToText, parseFatura, parseExcedente, parseManual, gaps, daysBetween, splitMonthly, simulateNoSolar, savings };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Fatura = api;
 })(typeof window !== 'undefined' ? window : globalThis);

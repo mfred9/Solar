@@ -1,5 +1,10 @@
 # Versões
 
+## v1.9
+- Faturas sem PDF: cole linhas da sua folha (emitida, início, fim, dias, valor, kWh) e guardam-se como «manual» (só total e kWh; o total reparte-se por igual por dia nos meses). Aceita os dois modos de contar os dias e avisa se as datas ou os números não batem.
+- Ao lado de «Faturas importadas» aparece o que falta: períodos sem fatura entre a primeira e a última, com os meses e o n.º aproximado de faturas.
+- A simulação da Poupança e a Potência ignoram as faturas manuais (precisam do detalhe de energia, taxas e IVA).
+
 ## v1.8
 - Painel: cada cartão tem agora uma legenda de uma linha (Produção solar, Consumo total da casa, Autoconsumo, Autossuficiência, Pico de consumo) e o contador de comprado/injetado explica o que mede.
 - Deteção de «sem medidor» na Fox (a Fox devolve zeros para consumo, rede e injeção): a conferência E-Redes vs Fox explica em vez de mostrar diferenças falsas; os cartões «agora» mostram «sem medidor»; a curva do dia só desenha a produção; a Poupança não usa a injeção da Fox quando vem a zeros.

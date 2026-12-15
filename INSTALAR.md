@@ -1,4 +1,4 @@
-# Painel solar v1.8 — como instalar
+# Painel solar v1.9 — como instalar
 
 Fox ESS (produção, automático) + E-Redes (rede, por upload de Excel), com histórico guardado numa base de dados da Vercel.
 
@@ -90,6 +90,8 @@ A Vercel acrescenta sozinha as variáveis de ligação (`KV_REST_API_URL` e `KV_
 Se a Fox só mede a produção (sem medidor/pinça ligado ao inversor), devolve zeros para consumo, compra à rede e injeção. O painel deteta isso e usa a E-Redes para a rede e a injeção; os cartões «agora» mostram «sem medidor» para o consumo e a rede, e a curva do dia só tem a produção. Tudo o resto (Painel, Poupança, Potência, Faturas) continua a funcionar com a E-Redes.
 
 ## Separador «Faturas»
+- **Sem PDF (faturas antigas):** cole linhas da sua folha de cálculo na caixa «Adicionar sem PDF». Cada linha: emitida, início, fim, dias, valor (€) e consumo (kWh). Vê uma pré-visualização antes de guardar. Ficam marcadas como «manual»: só têm total e kWh, por isso o total reparte-se por igual por dia e não entram na simulação da Poupança.
+- **Em falta:** por cima da tabela «Faturas importadas», uma linha a vermelho diz que períodos não têm fatura (e a verde quando não falta nenhum).
 1. Carregue o PDF da fatura (formato EDP Comercial). O painel lê-o no browser e mostra um formulário com os valores: confirme ou corrija e carregue em «Guardar fatura».
 2. Só ficam guardados números (período, kWh, valores). Nunca o nome, a morada, o NIF nem o IBAN.
 3. A chave é o início do período: guardar a mesma fatura outra vez só a atualiza. Uma fatura que se sobreponha a outra é recusada (apague a errada com «Apagar»).
