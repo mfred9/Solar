@@ -23,12 +23,15 @@ module.exports = async (req, res) => {
       if (!DATE.test(b.ini) || !DATE.test(b.fim) || b.fim < b.ini || days(b.ini, b.fim) > 400) {
         return res.status(400).json({ error: 'Período inválido.' });
       }
-      for (const k of ['kwh', 'en', 'pot', 'tax', 'iva', 'total']) {
+      const manual = b.manual === true;                       // fatura sem PDF: só total e kWh
+      for (const k of manual ? ['kwh', 'total'] : ['kwh', 'en', 'pot', 'tax', 'iva', 'total']) {
         if (!money(b[k])) return res.status(400).json({ error: `Valor inválido em «${k}».` });
       }
       const outra = (await all()).find(f => f.ini !== b.ini && f.ini <= b.fim && f.fim >= b.ini);
       if (outra) return res.status(409).json({ error: `Sobrepõe-se à fatura de ${outra.ini} a ${outra.fim}. Apague-a primeiro, se for engano.` });
-      const rec = { ini: b.ini, fim: b.fim, nf: String(b.nf || '').slice(0, 40), kwh: b.kwh, en: b.en, pot: b.pot, tax: b.tax, iva: b.iva, total: b.total };
+      const rec = manual
+        ? { ini: b.ini, fim: b.fim, nf: 'manual', kwh: b.kwh, total: b.total, manual: true }
+        : { ini: b.ini, fim: b.fim, nf: String(b.nf || '').slice(0, 40), kwh: b.kwh, en: b.en, pot: b.pot, tax: b.tax, iva: b.iva, total: b.total };
       const existed = await r.get('fatura:' + b.ini);
       if (existed && JSON.stringify(existed) === JSON.stringify(rec)) return res.status(200).json({ status: 'same' });
       await r.set('fatura:' + b.ini, rec);
