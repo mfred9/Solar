@@ -1,9 +1,9 @@
 # Versões
 
-## v1.9
-- Faturas sem PDF: cole linhas da sua folha (emitida, início, fim, dias, valor, kWh) e guardam-se como «manual» (só total e kWh; o total reparte-se por igual por dia nos meses). Aceita os dois modos de contar os dias e avisa se as datas ou os números não batem.
-- Ao lado de «Faturas importadas» aparece o que falta: períodos sem fatura entre a primeira e a última, com os meses e o n.º aproximado de faturas.
-- A simulação da Poupança e a Potência ignoram as faturas manuais (precisam do detalhe de energia, taxas e IVA).
+## v1.10
+- Retirada a entrada manual de faturas da v1.9. As faturas «manuais» já guardadas são apagadas automaticamente (só essas).
+- Mantém o indicador «Em falta» (períodos sem fatura) por cima de «Faturas importadas».
+- Em tudo o resto volta ao que havia na v1.8.
 
 ## v1.8
 - Painel: cada cartão tem agora uma legenda de uma linha (Produção solar, Consumo total da casa, Autoconsumo, Autossuficiência, Pico de consumo) e o contador de comprado/injetado explica o que mede.

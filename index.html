@@ -30,8 +30,8 @@
   .kpi { border:3px solid var(--bd); padding:10px 12px; }
   .kpi b { display:block; font:900 28px/1.1 'Archivo',sans-serif; } .kpi span { font-size:13px; font-weight:700; } .kpi small { display:block; font-size:12px; margin-top:4px; color:var(--mut); font-weight:600; line-height:1.3; }
   .row { display:flex; gap:12px; flex-wrap:wrap; align-items:center; }
-  input, select, textarea { padding:9px; border:2px solid var(--bd); border-radius:0; background:#fff; color:var(--tx); font:inherit; color-scheme:light; }
-  input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible, a:focus-visible { outline:3px solid #1d3fbf; outline-offset:2px; }
+  input, select { padding:9px; border:2px solid var(--bd); border-radius:0; background:#fff; color:var(--tx); font:inherit; color-scheme:light; }
+  input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible { outline:3px solid #1d3fbf; outline-offset:2px; }
   .msg { padding:10px 12px; background:#fff; border:3px solid #111; border-left-width:12px; color:#111; margin-bottom:16px; white-space:pre-line; }
   .msg.ok { border-left-color:#0a6b3d; }
   .chart { position:relative; height:320px; }
@@ -239,15 +239,7 @@
     </div>
 
     <div class="card">
-      <h2>Adicionar sem PDF (cole linhas da sua folha)</h2>
-      <p class="sub" style="margin:0 0 8px">Cada linha: emitida, início, fim, dias, valor (€) e consumo (kWh). Ex.: 11 de janeiro de 2022 [tab] 09/11/2021 [tab] 08/01/2022 [tab] 60 [tab] 130,82 [tab] 453. Só têm total e kWh, por isso ficam marcadas como «manual».</p>
-      <textarea id="mTxt" rows="5" style="width:100%" placeholder="Cole aqui as linhas copiadas da folha de cálculo"></textarea>
-      <div class="row" style="margin-top:8px"><button id="mRead" type="button" class="primary">Ler linhas</button></div>
-      <div id="mPrev" class="hide" style="margin-top:12px"></div>
-    </div>
-
-    <div class="card">
-      <div class="row" style="margin-bottom:8px"><h2 style="margin:0">Faturas importadas</h2></div>
+      <h2 style="margin-bottom:6px">Faturas importadas</h2>
       <p class="sub" id="fatGaps" style="margin:0 0 10px;font-weight:700"></p>
       <div class="scroll" id="fatTable"></div>
     </div>
@@ -519,42 +511,38 @@ $('tabF').addEventListener('click', () => tab('F'));
 $('split').addEventListener('change', renderFat);
 
 async function loadFat() {
-  try { FAT = (await api('/api/fatura')).faturas; showMsg('', false, 'msgF'); }
+  let removed = 0;
+  try { const r = await api('/api/fatura'); FAT = r.faturas; removed = r.removedManual || 0; showMsg('', false, 'msgF'); }
   catch (e) { showMsg(e.message, false, 'msgF'); }
   renderFat();
+  if (removed) showMsg(`Foram apagadas ${removed} faturas «manuais» antigas (a função foi retirada). As faturas em PDF não foram tocadas.`, true, 'msgF');
 }
 
 function renderFat() {
   FAT.sort((a, b) => a.ini.localeCompare(b.ini));
-  const e = v => v == null ? '–' : fmtE(v);
   $('fatTable').innerHTML = FAT.length ? `<table><tr><th>Período</th><th>Nº</th><th class="n">kWh</th><th class="n">Energia</th><th class="n">Potência</th><th class="n">Taxas</th><th class="n">IVA</th><th class="n">Total</th><th></th></tr>` +
-    FAT.map(f => `<tr><td>${fmtD(f.ini)} a ${fmtD(f.fim)}</td><td>${f.manual ? 'manual' : (f.nf || '')}</td><td class="n">${fmt(f.kwh, 0)}</td><td class="n">${e(f.en)}</td><td class="n">${e(f.pot)}</td><td class="n">${e(f.tax)}</td><td class="n">${e(f.iva)}</td><td class="n"><b>${fmtE(f.total)}</b></td><td><button type="button" data-ini="${f.ini}">Apagar</button></td></tr>`).join('') + '</table>'
-    : '<p class="sub">Ainda não há faturas. Adicione um PDF ou cole linhas acima.</p>';
+    FAT.map(f => `<tr><td>${fmtD(f.ini)} a ${fmtD(f.fim)}</td><td>${f.nf || ''}</td><td class="n">${fmt(f.kwh, 0)}</td><td class="n">${fmtE(f.en)}</td><td class="n">${fmtE(f.pot)}</td><td class="n">${fmtE(f.tax)}</td><td class="n">${fmtE(f.iva)}</td><td class="n"><b>${fmtE(f.total)}</b></td><td><button type="button" data-ini="${f.ini}">Apagar</button></td></tr>`).join('') + '</table>'
+    : '<p class="sub">Ainda não há faturas. Adicione um PDF acima.</p>';
 
   // períodos sem fatura entre a primeira e a última
   const gs = Fatura.gaps(FAT), mshort = d => MESES[+d.slice(5, 7) - 1].slice(0, 3) + ' ' + d.slice(0, 4);
   const lastFim = FAT.length ? FAT.map(f => f.fim).sort().pop() : '';
   $('fatGaps').style.color = gs.length ? '#c1121f' : '#0a6b3d';
   $('fatGaps').textContent = !FAT.length ? '' : gs.length
-    ? 'Em falta: ' + gs.map(g => `${fmtD(g.ini)} a ${fmtD(g.fim)} (meses: ${mshort(g.ini)}${g.ini.slice(0, 7) !== g.fim.slice(0, 7) ? ' a ' + mshort(g.fim) : ''}; cerca de ${Math.max(1, Math.round(g.dias / 61))} fatura${Math.round(g.dias / 61) > 1 ? 's' : ''})`).join('; ') + '.'
+    ? 'Em falta: ' + gs.map(g => { const n = Math.max(1, Math.round(g.dias / 61)); return `${fmtD(g.ini)} a ${fmtD(g.fim)} (meses: ${mshort(g.ini)}${g.ini.slice(0, 7) !== g.fim.slice(0, 7) ? ' a ' + mshort(g.fim) : ''}; cerca de ${n} fatura${n > 1 ? 's' : ''})`; }).join('; ') + '.'
     : `Sem períodos em falta entre ${fmtD(FAT[0].ini)} e ${fmtD(lastFim)}.`;
 
   const all = Fatura.splitMonthly(FAT, new Map(ALL.map(x => [x.d, x.c])), $('split').value);
   const months = all.filter(m => m.full), partial = all.filter(m => !m.full);
   const label = m => `${MESES[+m.month.slice(5) - 1]} ${m.month.slice(0, 4)}`;
-  const modo = { consumo: 'por consumo', parcial: 'por consumo (parcial)', meio: 'a meio', manual: 'manual (igual por dia)' };
+  const modo = { consumo: 'por consumo', parcial: 'por consumo (parcial)', meio: 'a meio' };
   const T = k => months.reduce((a, m) => a + m[k], 0);
-  const anyManual = months.some(m => m.manualDias > 0);
-  const c = (m, k) => m.manualDias > 0 ? '–' : fmtE(m[k]);
   $('monTable').innerHTML = months.length ? `<table><tr><th>Mês</th><th class="n">kWh</th><th class="n">Energia</th><th class="n">Potência</th><th class="n">Taxas</th><th class="n">IVA</th><th class="n">Total</th><th class="n">€/kWh</th><th>Divisão</th></tr>` +
-    months.map(m => `<tr><td>${label(m)}</td><td class="n">${fmt(m.kwh, 0)}</td><td class="n">${c(m, 'en')}</td><td class="n">${c(m, 'pot')}</td><td class="n">${c(m, 'tax')}</td><td class="n">${c(m, 'iva')}</td><td class="n"><b>${fmtE(m.total)}</b></td><td class="n">${m.kwh > 0 ? fmt(m.total / m.kwh, 3) : '–'}</td><td>${modo[m.mode]}</td></tr>`).join('') +
-    `<tr><td><b>Total (${months.length} meses)</b></td><td class="n"><b>${fmt(T('kwh'), 0)}</b></td>` +
-    ['en', 'pot', 'tax', 'iva'].map(k => `<td class="n"><b>${anyManual ? '–' : fmtE(T(k))}</b></td>`).join('') +
-    `<td class="n"><b>${fmtE(T('total'))}</b></td><td class="n">${T('kwh') > 0 ? fmt(T('total') / T('kwh'), 3) : '–'}</td><td></td></tr></table>`
+    months.map(m => `<tr><td>${label(m)}</td><td class="n">${fmt(m.kwh, 0)}</td><td class="n">${fmtE(m.en)}</td><td class="n">${fmtE(m.pot)}</td><td class="n">${fmtE(m.tax)}</td><td class="n">${fmtE(m.iva)}</td><td class="n"><b>${fmtE(m.total)}</b></td><td class="n">${m.kwh > 0 ? fmt(m.total / m.kwh, 3) : '–'}</td><td>${modo[m.mode]}</td></tr>`).join('') +
+    `<tr><td><b>Total (${months.length} meses)</b></td><td class="n"><b>${fmt(T('kwh'), 0)}</b></td><td class="n"><b>${fmtE(T('en'))}</b></td><td class="n"><b>${fmtE(T('pot'))}</b></td><td class="n"><b>${fmtE(T('tax'))}</b></td><td class="n"><b>${fmtE(T('iva'))}</b></td><td class="n"><b>${fmtE(T('total'))}</b></td><td class="n">${T('kwh') > 0 ? fmt(T('total') / T('kwh'), 3) : '–'}</td><td></td></tr></table>`
     : (FAT.length ? '<p class="sub">Ainda não há nenhum mês completo coberto pelas faturas.</p>' : '');
   $('monNote').textContent = FAT.length
     ? 'As faturas fecham a dia 20, por isso só contam os meses completos (dias cobertos por faturas seguidas). Energia: pelo consumo diário da E-Redes (dias sem dados usam a média dos restantes); potência e taxas: igual por dia; IVA: proporcional.' +
-      (FAT.some(f => f.manual) ? ' Faturas manuais só têm total e kWh: o total reparte-se por igual por dia e não há detalhe por componente.' : '') +
       (partial.length ? ' Não contabilizados (incompletos): ' + partial.map(m => `${label(m)} (${m.dias}/${m.nd} dias)`).join(', ') + '.' : '')
     : '';
 }
@@ -754,36 +742,11 @@ function renderNow(r) {
 }
 initSolar();
 
-// ---------- Faturas manuais (linhas coladas) ----------
-let MROWS = [];
-$('mRead').addEventListener('click', () => {
-  MROWS = Fatura.parseManual($('mTxt').value);
-  if (!MROWS.length) { $('mPrev').classList.add('hide'); return showMsg('Não encontrei linhas com duas datas (início e fim do período).', false, 'msgF'); }
-  showMsg('', false, 'msgF');
-  const ok = MROWS.filter(r => r.ok);
-  $('mPrev').innerHTML = `<div class="scroll"><table><tr><th>Período</th><th class="n">Dias</th><th class="n">kWh</th><th class="n">Valor</th><th>Avisos</th></tr>` +
-    MROWS.map(r => `<tr><td>${fmtD(r.ini)} a ${fmtD(r.fim)}</td><td class="n">${r.dias ?? '–'}</td><td class="n">${r.kwh == null ? '–' : fmt(r.kwh, 0)}</td><td class="n">${r.total == null ? '–' : fmtE(r.total)}</td><td>${r.avisos.join(' ') || (r.ok ? 'ok' : '')}</td></tr>`).join('') + '</table></div>' +
-    `<div class="row" style="margin-top:10px"><button id="mSave" type="button" class="primary"${ok.length ? '' : ' disabled'}>Guardar ${ok.length} ${ok.length === 1 ? 'fatura manual' : 'faturas manuais'}</button><button id="mCancel" type="button">Cancelar</button></div>`;
-  $('mPrev').classList.remove('hide');
-  $('mCancel').addEventListener('click', () => $('mPrev').classList.add('hide'));
-  $('mSave').addEventListener('click', async () => {
-    const tot = { added: 0, same: 0, updated: 0 }, errs = [];
-    for (const r of ok) {
-      try { const x = await api('/api/fatura', { method: 'POST', body: JSON.stringify({ ini: r.ini, fim: r.fim, kwh: r.kwh, total: r.total, manual: true, nf: 'manual' }) }); tot[x.status]++; }
-      catch (e) { errs.push(`${fmtD(r.ini)} a ${fmtD(r.fim)}: ${e.message}`); }
-    }
-    $('mPrev').classList.add('hide');
-    if (!errs.length) $('mTxt').value = '';
-    await loadFat();   // recarrega primeiro (limpa a mensagem) e só depois mostra o resumo
-    showMsg(`${tot.added} guardadas · ${tot.same} já existiam · ${tot.updated} atualizadas` + (errs.length ? `\nNão guardadas: ${errs.join(' | ')}` : ''), !errs.length, 'msgF');
-  });
-});
-
 // ---------- Separador Poupança ----------
 $('qRefresh').addEventListener('click', () => { fxCache.clear(); loadSav(); });
 $('qInv').value = localStorage.getItem('invest') || '';
 $('qInv').addEventListener('input', () => { localStorage.setItem('invest', $('qInv').value); renderRoi(); });
-let SAV = null, FS = [];
+let SAV = null;
 
 // ---------- Venda do excedente ----------
 let EXC = [], XNEW = null;
@@ -837,15 +800,14 @@ async function loadSav() {
   await loadExc();
   try { FAT = (await api('/api/fatura')).faturas; } catch (e) { return showMsg(e.message, false, 'msgQ'); }
   FAT.sort((a, b) => a.ini.localeCompare(b.ini));
-  FS = FAT.filter(f => !f.manual);   // a simulação sem painéis precisa do detalhe (energia, taxas, IVA)
-  if (!FS.length) {
+  if (!FAT.length) {
     SAV = null; $('qKpis').innerHTML = ''; $('qTable').innerHTML = ''; $('qRoi').textContent = '';
     $('qBig').innerHTML = '<span>Poupado com os painéis</span><b>–</b><small>Importe faturas no separador «Faturas».</small>';
     if (sc.q) { sc.q.destroy(); sc.q = null; }
     return;
   }
   const er = new Map(ALL.map(x => [x.d, x])), gridByDay = new Map(ALL.map(x => [x.d, x.c]));
-  const firstDay = FS[0].ini, endDay = [FS[FS.length - 1].fim, ...(ALL.length ? [ALL[ALL.length - 1].d] : [])].sort().pop();
+  const firstDay = FAT[0].ini, endDay = [FAT[FAT.length - 1].fim, ...(ALL.length ? [ALL[ALL.length - 1].d] : [])].sort().pop();
   const months = []; for (let y = +firstDay.slice(0, 4), m = +firstDay.slice(5, 7); `${y}-${pad(m)}` <= endDay.slice(0, 7); m++) { if (m > 12) { m = 1; y++; } months.push(`${y}-${pad(m)}`); }
   showMsg('A obter a produção da Fox…', false, 'msgQ');
   const rep = {}, errs = new Set();
@@ -868,7 +830,7 @@ async function loadSav() {
       auto.set(date, Math.max(0, g - inj));
     }
   }
-  const res = Fatura.savings(FS, auto, gridByDay);
+  const res = Fatura.savings(FAT, auto, gridByDay);
   SAV = { res, noInj, foxInj, errs: [...errs] };
   showMsg(errs.size ? 'Alguns meses falharam na Fox: ' + [...errs].join(' | ') : '', false, 'msgQ');
   renderSav();
@@ -888,7 +850,7 @@ function renderSav() {
   const byYear = sum([...res.byDay].filter(([d]) => d.startsWith(yr)).map(([, v]) => v)) + revYear(yr);
   const monthSav = {}; res.byDay.forEach((v, d) => { monthSav[d.slice(0, 7)] = (monthSav[d.slice(0, 7)] || 0) + v; });
   const cons = new Map(ALL.map(x => [x.d, x.c]));
-  const full = Fatura.splitMonthly(FS, cons, 'consumo').filter(m => m.full);
+  const full = Fatura.splitMonthly(FAT, cons, 'consumo').filter(m => m.full);
   const avgMonth = full.length ? sum(full.map(m => (monthSav[m.month] || 0) + (monthRev[m.month] || 0))) / full.length : 0;
   SAV.total = total + rev + (res.est ? res.est.saving : 0); SAV.avgMonth = avgMonth;
   SAV.sinceFat = rows[0].ini;
@@ -1005,7 +967,7 @@ function renderPow() {
   $('wAlt').innerHTML = lower.map(p => `<option value="${p}">${fmt(p, 2)} kVA</option>`).join('');
   $('wAlt').value = lower.some(p => String(p) === prevAlt) ? prevAlt : String((lower.filter(p => pk <= 0.9 * p)[0] || lower[lower.length - 1] || ''));
   if (!$('wPNow').value) {
-    const f = FAT.filter(x => !x.manual).sort((a, b) => a.ini.localeCompare(b.ini)).pop();
+    const f = [...FAT].sort((a, b) => a.ini.localeCompare(b.ini)).pop();
     if (f) $('wPNow').value = (f.pot / Fatura.daysBetween(f.ini, f.fim).length).toFixed(3);
   }
   renderSave();
