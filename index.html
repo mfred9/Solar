@@ -301,7 +301,7 @@ function setMeter(grid, inj, periodo) {
 $('ver').textContent = 'v' + window.APP_VERSION;
 // Por omissão só sessionStorage. localStorage só com opt-in explícito
 // «Lembrar» (flag pwRem); palavra-passe antiga sem flag é apagada.
-if (localStorage.getItem('pwRem') !== '1') localStorage.removeItem('pw');
+if (localStorage.getItem('pwRem') !== '1' || !localStorage.getItem('pw')) { localStorage.removeItem('pw'); localStorage.removeItem('pwRem'); }
 $('pw').value = sessionStorage.getItem('pw') || localStorage.getItem('pw') || '';
 $('rem').checked = localStorage.getItem('pwRem') === '1' && !!localStorage.getItem('pw');
 const openSettings = () => { if (!$('dlg').open) $('dlg').showModal(); };
