@@ -299,14 +299,17 @@ function setMeter(grid, inj, periodo) {
 }
 
 $('ver').textContent = 'v' + window.APP_VERSION;
-$('pw').value = localStorage.getItem('pw') || sessionStorage.getItem('pw') || '';
-$('rem').checked = !!localStorage.getItem('pw');
+// Por omissão só sessionStorage. localStorage só com opt-in explícito
+// «Lembrar» (flag pwRem); palavra-passe antiga sem flag é apagada.
+if (localStorage.getItem('pwRem') !== '1') localStorage.removeItem('pw');
+$('pw').value = sessionStorage.getItem('pw') || localStorage.getItem('pw') || '';
+$('rem').checked = localStorage.getItem('pwRem') === '1' && !!localStorage.getItem('pw');
 const openSettings = () => { if (!$('dlg').open) $('dlg').showModal(); };
 $('btnSet').addEventListener('click', openSettings);
 $('btnClose').addEventListener('click', () => $('dlg').close());
 $('btnSave').addEventListener('click', () => {
   sessionStorage.setItem('pw', $('pw').value);
-  if ($('rem').checked) localStorage.setItem('pw', $('pw').value); else localStorage.removeItem('pw');
+  if ($('rem').checked) { localStorage.setItem('pw', $('pw').value); localStorage.setItem('pwRem', '1'); } else { localStorage.removeItem('pw'); localStorage.removeItem('pwRem'); }
   $('dlg').close(); checkStatus(); refresh();
 });
 $('pw').addEventListener('keydown', e => { if (e.key === 'Enter') $('btnSave').click(); });
