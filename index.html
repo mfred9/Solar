@@ -308,8 +308,13 @@ const openSettings = () => { if (!$('dlg').open) $('dlg').showModal(); };
 $('btnSet').addEventListener('click', openSettings);
 $('btnClose').addEventListener('click', () => $('dlg').close());
 $('btnSave').addEventListener('click', () => {
-  sessionStorage.setItem('pw', $('pw').value);
-  if ($('rem').checked) { localStorage.setItem('pw', $('pw').value); localStorage.setItem('pwRem', '1'); } else { localStorage.removeItem('pw'); localStorage.removeItem('pwRem'); }
+  if (!$('pw').value) {
+    sessionStorage.removeItem('pw'); localStorage.removeItem('pw'); localStorage.removeItem('pwRem');
+    $('rem').checked = false;
+  } else {
+    sessionStorage.setItem('pw', $('pw').value);
+    if ($('rem').checked) { localStorage.setItem('pw', $('pw').value); localStorage.setItem('pwRem', '1'); } else { localStorage.removeItem('pw'); localStorage.removeItem('pwRem'); }
+  }
   $('dlg').close(); checkStatus(); refresh();
 });
 $('pw').addEventListener('keydown', e => { if (e.key === 'Enter') $('btnSave').click(); });
