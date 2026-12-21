@@ -3,6 +3,7 @@
 const db = require('../lib/db');
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const NF = /^[A-Za-z0-9.\/ -]{0,40}$/;
 const money = v => typeof v === 'number' && isFinite(v) && v >= -100000 && v <= 100000;
 const days = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000) + 1;
 
@@ -33,7 +34,8 @@ module.exports = async (req, res) => {
       }
       const outra = (await all(false)).find(f => f.ini !== b.ini && f.ini <= b.fim && f.fim >= b.ini);
       if (outra) return res.status(409).json({ error: `Sobrepõe-se à fatura de ${outra.ini} a ${outra.fim}. Apague-a primeiro, se for engano.` });
-      const rec = { ini: b.ini, fim: b.fim, nf: String(b.nf || '').slice(0, 40), kwh: b.kwh, en: b.en, pot: b.pot, tax: b.tax, iva: b.iva, total: b.total };
+      if (!NF.test(b.nf || '')) return res.status(400).json({ error: 'Número de fatura inválido.' });
+      const rec = { ini: b.ini, fim: b.fim, nf: b.nf || '', kwh: b.kwh, en: b.en, pot: b.pot, tax: b.tax, iva: b.iva, total: b.total };
       const existed = await r.get('fatura:' + b.ini);
       if (existed && JSON.stringify(existed) === JSON.stringify(rec)) return res.status(200).json({ status: 'same' });
       await r.set('fatura:' + b.ini, rec);
