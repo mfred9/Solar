@@ -287,6 +287,7 @@
 <script>
 const MESES = ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
 const $ = id => document.getElementById(id);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt = (n, d = 1) => n.toLocaleString('pt-PT', { minimumFractionDigits: d, maximumFractionDigits: d });
 const sum = a => a.reduce((x, y) => x + y, 0);
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
@@ -521,7 +522,7 @@ async function loadFat() {
 function renderFat() {
   FAT.sort((a, b) => a.ini.localeCompare(b.ini));
   $('fatTable').innerHTML = FAT.length ? `<table><tr><th>Período</th><th>Nº</th><th class="n">kWh</th><th class="n">Energia</th><th class="n">Potência</th><th class="n">Taxas</th><th class="n">IVA</th><th class="n">Total</th><th></th></tr>` +
-    FAT.map(f => `<tr><td>${fmtD(f.ini)} a ${fmtD(f.fim)}</td><td>${f.nf || ''}</td><td class="n">${fmt(f.kwh, 0)}</td><td class="n">${fmtE(f.en)}</td><td class="n">${fmtE(f.pot)}</td><td class="n">${fmtE(f.tax)}</td><td class="n">${fmtE(f.iva)}</td><td class="n"><b>${fmtE(f.total)}</b></td><td><button type="button" data-ini="${f.ini}">Apagar</button></td></tr>`).join('') + '</table>'
+    FAT.map(f => `<tr><td>${fmtD(f.ini)} a ${fmtD(f.fim)}</td><td>${esc(f.nf || '')}</td><td class="n">${fmt(f.kwh, 0)}</td><td class="n">${fmtE(f.en)}</td><td class="n">${fmtE(f.pot)}</td><td class="n">${fmtE(f.tax)}</td><td class="n">${fmtE(f.iva)}</td><td class="n"><b>${fmtE(f.total)}</b></td><td><button type="button" data-ini="${esc(f.ini)}">Apagar</button></td></tr>`).join('') + '</table>'
     : '<p class="sub">Ainda não há faturas. Adicione um PDF acima.</p>';
 
   // períodos sem fatura entre a primeira e a última
@@ -759,7 +760,7 @@ function renderExc() {
   const tot = sum(EXC.map(x => x.total)), kwh = sum(EXC.map(x => x.kwh));
   $('xTable').innerHTML = EXC.length ? `<table><tr><th>Fatura</th><th>Emitida</th><th>Período</th><th class="n">kWh</th><th class="n">€/kWh</th><th class="n">Recebido</th><th></th></tr>` +
     EXC.map(x => { const i = x.lines.map(l => l.ini).sort()[0], f = x.lines.map(l => l.fim).sort().pop();
-      return `<tr><td>${x.nf}</td><td>${fmtD(x.data)}</td><td>${fmtD(i)} a ${fmtD(f)}</td><td class="n">${fmt(x.kwh, 0)}</td><td class="n">${x.kwh > 0 ? fmt(x.total / x.kwh, 3) : '–'}</td><td class="n"><b>${fmtE(x.total)}</b></td><td><button type="button" data-nf="${x.nf}">Apagar</button></td></tr>`; }).join('') +
+      return `<tr><td>${esc(x.nf)}</td><td>${fmtD(x.data)}</td><td>${fmtD(i)} a ${fmtD(f)}</td><td class="n">${fmt(x.kwh, 0)}</td><td class="n">${x.kwh > 0 ? fmt(x.total / x.kwh, 3) : '–'}</td><td class="n"><b>${fmtE(x.total)}</b></td><td><button type="button" data-nf="${esc(x.nf)}">Apagar</button></td></tr>`; }).join('') +
     `<tr><td><b>Total</b></td><td></td><td></td><td class="n"><b>${fmt(kwh, 0)}</b></td><td class="n">${kwh > 0 ? fmt(tot / kwh, 3) : '–'}</td><td class="n"><b>${fmtE(tot)}</b></td><td></td></tr></table>`
     : '<p class="sub">Ainda não há faturas de venda importadas.</p>';
   $('xNote').textContent = 'A venda do excedente soma-se à poupança nas faturas. Importe todas as faturas de venda para o total ficar completo.';
@@ -776,11 +777,11 @@ $('xPdf').addEventListener('change', async e => {
     pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
     const p = Fatura.parseExcedente(await Fatura.pdfToText(pdfjsLib, new Uint8Array(await file.arrayBuffer())));
     XNEW = p;
-    $('xPrev').innerHTML = `<p style="margin:0 0 8px"><b>${p.nf || '(sem número)'}</b> de ${p.data ? fmtD(p.data) : '–'}</p>` +
+    $('xPrev').innerHTML = `<p style="margin:0 0 8px"><b>${esc(p.nf || '(sem número)')}</b> de ${p.data ? fmtD(p.data) : '–'}</p>` +
       (p.lines.length ? `<div class="scroll"><table><tr><th>Período</th><th class="n">kWh</th><th class="n">€/kWh</th><th class="n">Valor</th></tr>` +
         p.lines.map(l => `<tr><td>${fmtD(l.ini)} a ${fmtD(l.fim)}</td><td class="n">${fmt(l.kwh, 2)}</td><td class="n">${fmt(l.p, 3)}</td><td class="n">${fmtE(l.v)}</td></tr>`).join('') +
         `<tr><td><b>Total</b></td><td class="n"><b>${fmt(p.kwh, 2)}</b></td><td></td><td class="n"><b>${fmtE(p.total)}</b></td></tr></table></div>` : '') +
-      (p.avisos.length ? `<p class="sub" style="color:#c1121f">${p.avisos.join(' ')}</p>` : '') +
+      (p.avisos.length ? `<p class="sub" style="color:#c1121f">${esc(p.avisos.join(' '))}</p>` : '') +
       `<div class="row" style="margin-top:10px"><button id="xSave" type="button" class="primary"${p.lines.length && p.nf && p.data ? '' : ' disabled'}>Guardar venda</button><button id="xCancel" type="button">Cancelar</button></div>`;
     $('xPrev').classList.remove('hide');
     $('xCancel').addEventListener('click', () => { $('xPrev').classList.add('hide'); $('xPdf').value = ''; XNEW = null; });
