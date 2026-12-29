@@ -2,7 +2,7 @@
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob: https://cdnjs.cloudflare.com https://cdn.sheetjs.com 'sha256-UVdFcyVVaq6Kcq2Lb/xG6VPzoch4j8RZGenuLZYg7H0='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://cdnjs.cloudflare.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob: https://cdnjs.cloudflare.com https://cdn.sheetjs.com 'sha256-+ivncjczG1Ts+T1DuzSmnwqMC77VR7opaFVbOiEcOp8='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://cdnjs.cloudflare.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
@@ -388,8 +388,21 @@ async function api(path, opts = {}) {
   const r = await fetch(path, { ...opts, headers: { 'Content-Type': 'application/json', 'x-dash-request': '1' } });
   const j = await r.json().catch(() => ({}));
   if (r.status === 401) openSettings();
-  if (!r.ok) throw new Error((j.error || 'Erro ' + r.status) + (j.msg ? ` (${j.msg})` : ''));
+  if (!r.ok) { const e = new Error((j.error || 'Erro ' + r.status) + (j.msg ? ` (${j.msg})` : '')); e.needsConfirmation = j.needsConfirmation === true; e.reconciliacao = j.reconciliacao || null; throw e; }
   return j;
+}
+
+async function postWithConfirmation(path, body) {
+  try { return await api(path, { method: 'POST', body: JSON.stringify(body) }); }
+  catch (err) {
+    if (!err.needsConfirmation) throw err;
+    const rec = err.reconciliacao || {};
+    const detail = `Divergência: ${rec.divergence} € (tolerância ${rec.tolerance} €).` +
+      (rec.missing && rec.missing.length ? ` Componentes ausentes: ${rec.missing.join(', ')}.` : '') +
+      (rec.credits && rec.credits.length ? ` Créditos: ${rec.credits.join(', ')}.` : '');
+    if (!confirm(err.message + '\n' + detail + '\nGuardar mesmo assim, com a divergência registada?')) throw new Error('Cancelado: nada foi guardado.');
+    return api(path, { method: 'POST', body: JSON.stringify({ ...body, confirmDivergence: true }) });
+  }
 }
 
 async function upload(files) {
@@ -660,7 +673,7 @@ $('fSave').addEventListener('click', async () => {
   const b = { ini: $('f_ini').value, fim: $('f_fim').value, nf: $('f_nf').value };
   for (const k of ['kwh', 'en', 'pot', 'tax', 'iva', 'total']) b[k] = parseFloat($('f_' + k).value);
   try {
-    const r = await api('/api/fatura', { method: 'POST', body: JSON.stringify(b) });
+    const r = await postWithConfirmation('/api/fatura', b);
     $('fForm').classList.add('hide'); $('pdf').value = '';
     showMsg({ added: 'Fatura guardada.', same: 'Esta fatura já estava guardada, sem alterações.', updated: 'Fatura já existia: valores atualizados.', restored: 'Fatura restaurada.' }[r.status], true, 'msgF');
     await loadFat();
@@ -874,7 +887,7 @@ $('xPdf').addEventListener('change', async e => {
     $('xCancel').addEventListener('click', () => { $('xPrev').classList.add('hide'); $('xPdf').value = ''; XNEW = null; });
     $('xSave').addEventListener('click', async () => {
       try {
-        const r = await api('/api/excedente', { method: 'POST', body: JSON.stringify({ nf: XNEW.nf, data: XNEW.data, lines: XNEW.lines }) });
+        const r = await postWithConfirmation('/api/excedente', { nf: XNEW.nf, data: XNEW.data, lines: XNEW.lines });
         $('xPrev').classList.add('hide'); $('xPdf').value = ''; XNEW = null;
         await loadSav();
         showMsg({ added: 'Fatura de venda guardada.', same: 'Esta fatura já estava guardada, sem alterações.', updated: 'Fatura de venda já existia: valores atualizados.', restored: 'Fatura de venda restaurada.' }[r.status], true, 'msgQ');

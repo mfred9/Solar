@@ -43,3 +43,12 @@ test('APIs exigem confirmação e UI explicita tolerância', () => {
   assert.match(excedente, /needsConfirmation: true/);
   assert.match(index, /tolerância 0,01 €/);
 });
+
+test('UI confirma divergência explicitamente; cancelar não grava', () => {
+  const index = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.match(index, /postWithConfirmation\('\/api\/fatura', b\)/);
+  assert.match(index, /postWithConfirmation\('\/api\/excedente'/);
+  assert.match(index, /confirmDivergence: true/);
+  assert.match(index, /Cancelado: nada foi guardado/);
+  assert.match(index, /needsConfirmation/);
+});
