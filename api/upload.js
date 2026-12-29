@@ -2,6 +2,7 @@
 // Chave de cada dia: eredes:day:AAAA-MM-DD  (gravar o mesmo dia outra vez não cria duplicados).
 const db = require('../lib/db');
 const { applyApiHeaders } = require('../lib/headers');
+const { internal } = require('../lib/errors');
 const { validDate, isFuture } = require('../lib/dates');
 const { withLock } = require('../lib/lock');
 const { auditBegin, auditFinish, auditRepair } = require('../lib/audit');
@@ -80,6 +81,6 @@ module.exports = async (req, res) => {
     return res.status(200).json(out);
     });
   } catch (e) {
-    return res.status(500).json({ error: 'Erro interno. Tente mais tarde.' });
+    return internal(req, res, e);
   }
 };

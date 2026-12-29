@@ -2,6 +2,7 @@
 // Chave: fatura:AAAA-MM-DD (início do período) — gravar a mesma fatura outra vez não duplica.
 const db = require('../lib/db');
 const { applyApiHeaders } = require('../lib/headers');
+const { internal } = require('../lib/errors');
 const { withLock } = require('../lib/lock');
 const { putRecord, softDeleteRecord, restoreRecord } = require('../lib/atomic');
 const { auditBegin, auditFinish, auditRepair } = require('../lib/audit');
@@ -21,7 +22,7 @@ module.exports = async (req, res) => {
     if (req.method === 'GET') return await handle(req, res, r); // N150: GET nunca escreve
     return await withLock(r, 'lock:faturas', () => handle(req, res, r));
   } catch (e) {
-    return res.status(500).json({ error: 'Erro interno. Tente mais tarde.' });
+    return internal(req, res, e);
   }
 };
 

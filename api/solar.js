@@ -1,6 +1,7 @@
 // Dados em tempo quase real da Fox: ?action=day&date=AAAA-MM-DD | ?action=now | ?action=total
 const db = require('../lib/db');
 const { applyApiHeaders } = require('../lib/headers');
+const { upstream } = require('../lib/errors');
 const { foxHistory, foxGeneration } = require('../lib/fox');
 const { validDate, isFuture } = require('../lib/dates');
 const { dayRangeMs, bucketDay, kwhComplete } = require('../lib/dayseries');
@@ -25,7 +26,7 @@ module.exports = async (req, res) => {
     if (!validDate(date) || isFuture(date)) return res.status(400).json({ error: `Data inválida em «date»: ${date}.` });
     const [b, e] = dayRangeMs(date, TZ);
     const r = await history(b, e);
-    if (!r.ok) return res.status(502).json({ error: 'Serviço externo indisponível. Tente mais tarde.' });
+    if (!r.ok) return upstream(req, res, r.error);
     const x = bucketDay(r.series, date, TZ);
     // sem medidor de consumo, estima-se a carga: produção + compra − injeção
     let loadEstimated = false;
@@ -65,7 +66,7 @@ module.exports = async (req, res) => {
   if (a === 'now') {
     const end = Date.now();
     const r = await history(end - 3 * 3600000, end);
-    if (!r.ok) return res.status(502).json({ error: 'Serviço externo indisponível. Tente mais tarde.' });
+    if (!r.ok) return upstream(req, res, r.error);
     const last = name => { const p = (r.series[name] || []).filter(q => isFinite(q.v)).pop(); return p ? p : null; };
     const g = last('generationPower');
     return res.status(200).json({ time: g ? g.t : null, gen: g ? g.v : null,
@@ -74,7 +75,7 @@ module.exports = async (req, res) => {
 
   if (a === 'total') {
     const r = await foxGeneration();
-    if (!r.ok) return res.status(502).json({ error: 'Serviço externo indisponível. Tente mais tarde.' });
+    if (!r.ok) return upstream(req, res, r.error);
     return res.status(200).json(r.result || {});
   }
 

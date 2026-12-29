@@ -17,6 +17,7 @@
 const crypto = require('crypto');
 const db = require('../lib/db');
 const { applyApiHeaders } = require('../lib/headers');
+const { internal } = require('../lib/errors');
 const { withLocks, DATA_LOCKS } = require('../lib/lock');
 const { putRecord, softDeleteRecord } = require('../lib/atomic');
 const { auditBegin, auditFinish, auditRepair, auditEntries, auditState, auditCore, putAuditEntry } = require('../lib/audit');
@@ -235,6 +236,6 @@ module.exports = async (req, res) => {
       });
     });
   } catch (e) {
-    return res.status(500).json({ error: 'Erro interno. Tente mais tarde.' });
+    return internal(req, res, e);
   }
 };

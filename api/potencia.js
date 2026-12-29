@@ -8,6 +8,7 @@
 // streaming sem Set por limiar. Cobertura/comandos medidos em meta.
 const db = require('../lib/db');
 const { applyApiHeaders } = require('../lib/headers');
+const { internal } = require('../lib/errors');
 const { envInt, parsePeriod, periodDates, defaultPeriod, scanDays, topK } = require('../lib/perf');
 
 module.exports = async (req, res) => {
@@ -54,6 +55,6 @@ module.exports = async (req, res) => {
       },
     });
   } catch (e) {
-    return res.status(500).json({ error: 'Erro interno. Tente mais tarde.' });
+    return internal(req, res, e);
   }
 };

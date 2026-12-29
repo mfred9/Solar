@@ -8,6 +8,7 @@
 // missing e marcam incomplete, nunca viram zero silencioso.
 const db = require('../lib/db');
 const { applyApiHeaders } = require('../lib/headers');
+const { internal } = require('../lib/errors');
 const { envInt, parsePeriod, periodDates, periodPage, periodCount, defaultPeriod, scanDays, daySummary, monthlyAggregate } = require('../lib/perf');
 
 module.exports = async (req, res) => {
@@ -70,6 +71,6 @@ module.exports = async (req, res) => {
     });
   } catch (e) {
     applyApiHeaders(res);
-    return res.status(500).json({ error: 'Erro ao ler os dados. Tente mais tarde.' });
+    return internal(req, res, e);
   }
 };
