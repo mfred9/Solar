@@ -1,6 +1,7 @@
 // Faturas da luz: só guarda números (período, kWh, valores), nunca nome, morada, NIF nem IBAN.
 // Chave: fatura:AAAA-MM-DD (início do período) — gravar a mesma fatura outra vez não duplica.
 const db = require('../lib/db');
+const { applyApiHeaders } = require('../lib/headers');
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const NF = /^[A-Za-z0-9.\/ -]{0,40}$/;
@@ -8,6 +9,7 @@ const money = v => typeof v === 'number' && isFinite(v) && v >= -100000 && v <= 
 const days = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000) + 1;
 
 module.exports = async (req, res) => {
+  applyApiHeaders(res);
   if (!(await db.authOk(req, res))) return;
   try {
     const r = db.redis();
@@ -52,6 +54,6 @@ module.exports = async (req, res) => {
     }
     return res.status(405).json({ error: 'Método não suportado.' });
   } catch (e) {
-    return res.status(500).json({ error: e.message });
+    return res.status(500).json({ error: 'Erro interno. Tente mais tarde.' });
   }
 };

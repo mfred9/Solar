@@ -1,9 +1,11 @@
 // Relatórios de energia da Fox: ?year=2026 (12 meses) | ?year&month (dias) | ?year&month&day (horas).
 // A chave fica só no servidor (variáveis de ambiente), nunca no browser.
 const db = require('../lib/db');
+const { applyApiHeaders } = require('../lib/headers');
 const { foxReport } = require('../lib/fox');
 
 module.exports = async (req, res) => {
+  applyApiHeaders(res);
   if (!(await db.authOk(req, res))) return;
   const year = parseInt(req.query.year, 10);
   const month = req.query.month ? parseInt(req.query.month, 10) : undefined;
@@ -13,7 +15,6 @@ module.exports = async (req, res) => {
     return res.status(400).json({ error: 'Parâmetros inválidos (year, month, day).' });
   }
   const r = await foxReport(year, month, day);
-  if (!r.ok) return res.status(502).json({ error: r.error, errno: r.errno });
-  res.setHeader('Cache-Control', 'private, max-age=300');
-  return res.status(200).json({ year, month, day, ...r.data });
+  if (!r.ok) return res.status(502).json({ error: 'Serviço externo indisponível. Tente mais tarde.' });
+    return res.status(200).json({ year, month, day, ...r.data });
 };

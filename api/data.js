@@ -1,7 +1,9 @@
 // Devolve todos os dias guardados, já resumidos (totais, pico e perfil por hora).
 const db = require('../lib/db');
+const { applyApiHeaders } = require('../lib/headers');
 
 module.exports = async (req, res) => {
+  applyApiHeaders(res);
   if (!(await db.authOk(req, res))) return;
   try {
     const r = db.redis();
@@ -26,9 +28,11 @@ module.exports = async (req, res) => {
         });
       });
     }
-    res.setHeader('Cache-Control', 'no-store');
+    applyApiHeaders(res);
     return res.status(200).json({ days });
   } catch (e) {
-    return res.status(500).json({ error: e.message });
+    // Visitante não recebe detalhe interno (mensagem/stack do store).
+    applyApiHeaders(res);
+    return res.status(500).json({ error: 'Erro ao ler os dados. Tente mais tarde.' });
   }
 };

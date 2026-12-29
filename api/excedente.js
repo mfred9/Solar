@@ -1,12 +1,14 @@
 // Faturas de venda do excedente (autofaturação): guarda só números (nº, data, períodos, kWh, preços, valores).
 // Chave: excedente:<nº da fatura> — gravar a mesma fatura outra vez não duplica.
 const db = require('../lib/db');
+const { applyApiHeaders } = require('../lib/headers');
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const NF = /^[A-Za-z0-9.\/ -]{1,40}$/;
 const num = (v, max) => typeof v === 'number' && isFinite(v) && v >= 0 && v <= max;
 
 module.exports = async (req, res) => {
+  applyApiHeaders(res);
   if (!(await db.authOk(req, res))) return;
   try {
     const r = db.redis();
@@ -51,6 +53,6 @@ module.exports = async (req, res) => {
     }
     return res.status(405).json({ error: 'Método não suportado.' });
   } catch (e) {
-    return res.status(500).json({ error: e.message });
+    return res.status(500).json({ error: 'Erro interno. Tente mais tarde.' });
   }
 };

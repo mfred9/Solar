@@ -1,7 +1,9 @@
 // Análise da potência: maiores picos de 15 min e contagem de leituras acima de limiares (?t=3.68,4.14,...).
 const db = require('../lib/db');
+const { applyApiHeaders } = require('../lib/headers');
 
 module.exports = async (req, res) => {
+  applyApiHeaders(res);
   if (!(await db.authOk(req, res))) return;
   const th = String(req.query.t || '').split(',').map(Number).filter(v => isFinite(v) && v > 0 && v < 100).slice(0, 24);
   try {
@@ -27,13 +29,12 @@ module.exports = async (req, res) => {
       });
     }
     peaks.sort((a, b) => b.kw - a.kw);
-    res.setHeader('Cache-Control', 'no-store');
-    return res.status(200).json({
+        return res.status(200).json({
       readings, days: dates.length,
       peaks: peaks.slice(0, 10),
       thresholds: th.map((t, j) => ({ kw: t, count: cnt[j].count, days: cnt[j].days.size })),
     });
   } catch (e) {
-    return res.status(500).json({ error: e.message });
+    return res.status(500).json({ error: 'Erro interno. Tente mais tarde.' });
   }
 };

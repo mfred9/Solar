@@ -1,5 +1,6 @@
 // Dados em tempo quase real da Fox: ?action=day&date=AAAA-MM-DD | ?action=now | ?action=total
 const db = require('../lib/db');
+const { applyApiHeaders } = require('../lib/headers');
 const { foxHistory, foxGeneration } = require('../lib/fox');
 
 const TZ = process.env.FOX_TZ || 'Europe/Lisbon';
@@ -45,16 +46,16 @@ function bucket(series) {
 const kwh = a => a ? +(a.reduce((s, v) => s + Math.max(0, v || 0), 0) * 5 / 60).toFixed(2) : null; // kW em passos de 5 min
 
 module.exports = async (req, res) => {
+  applyApiHeaders(res);
   if (!(await db.authOk(req, res))) return;
   const a = req.query.action;
-  res.setHeader('Cache-Control', 'private, max-age=60');
 
   if (a === 'day') {
     const date = String(req.query.date || '');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(400).json({ error: 'Data inválida.' });
     const [b, e] = dayRangeMs(date, TZ);
     const r = await history(b, e);
-    if (!r.ok) return res.status(502).json({ error: r.error, errno: r.errno });
+    if (!r.ok) return res.status(502).json({ error: 'Serviço externo indisponível. Tente mais tarde.' });
     const x = bucket(r.series);
     // sem medidor de consumo, estima-se a carga: produção + compra − injeção
     if (!x.load && x.gen && x.grid && x.feedin) x.load = x.gen.map((g, i) => +((g || 0) + (x.grid[i] || 0) - (x.feedin[i] || 0)).toFixed(3));
@@ -67,7 +68,7 @@ module.exports = async (req, res) => {
   if (a === 'now') {
     const end = Date.now();
     const r = await history(end - 3 * 3600000, end);
-    if (!r.ok) return res.status(502).json({ error: r.error, errno: r.errno });
+    if (!r.ok) return res.status(502).json({ error: 'Serviço externo indisponível. Tente mais tarde.' });
     const last = name => { const p = (r.series[name] || []).filter(q => isFinite(q.v)).pop(); return p ? p : null; };
     const g = last('generationPower');
     return res.status(200).json({ time: g ? g.t : null, gen: g ? g.v : null,
@@ -76,7 +77,7 @@ module.exports = async (req, res) => {
 
   if (a === 'total') {
     const r = await foxGeneration();
-    if (!r.ok) return res.status(502).json({ error: r.error, errno: r.errno });
+    if (!r.ok) return res.status(502).json({ error: 'Serviço externo indisponível. Tente mais tarde.' });
     return res.status(200).json(r.result || {});
   }
 
