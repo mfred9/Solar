@@ -2,6 +2,8 @@
 // Chave: excedente:<nº da fatura> — gravar a mesma fatura outra vez não duplica.
 const db = require('../lib/db');
 const { applyApiHeaders } = require('../lib/headers');
+const { withLock } = require('../lib/lock');
+const { putRecord, delRecord } = require('../lib/atomic');
 
 const { validDate, validPeriod } = require('../lib/dates');
 const NF = /^[A-Za-z0-9.\/ -]{1,40}$/;
@@ -12,6 +14,15 @@ module.exports = async (req, res) => {
   if (!(await db.authOk(req, res))) return;
   try {
     const r = db.redis();
+    if (req.method !== 'GET' && !validate(req, res)) return; // inválido: 400 sem tocar Redis/lock
+    if (req.method !== 'GET') return await withLock(r, 'lock:excedentes', () => handle(req, res, r));
+    return await handle(req, res, r);
+  } catch (e) {
+    return res.status(500).json({ error: 'Erro interno. Tente mais tarde.' });
+  }
+};
+
+async function handle(req, res, r) {
     const all = async () => {
       const ids = await r.zrange('excedentes', 0, -1);
       const rows = ids.length ? await r.mget(...ids.map(i => 'excedente:' + i)) : [];
@@ -39,20 +50,36 @@ module.exports = async (req, res) => {
       const rec = { nf: b.nf, data: b.data, lines, kwh: +lines.reduce((s, l) => s + l.kwh, 0).toFixed(2), total: +lines.reduce((s, l) => s + l.v, 0).toFixed(2) };
       const existed = await r.get('excedente:' + b.nf);
       if (existed && JSON.stringify(existed) === JSON.stringify(rec)) return res.status(200).json({ status: 'same' });
-      await r.set('excedente:' + b.nf, rec);
-      await r.zadd('excedentes', { score: Number(b.data.replace(/-/g, '')), member: b.nf });
+      await putRecord(r, 'excedente:' + b.nf, rec, 'excedentes', Number(b.data.replace(/-/g, '')), b.nf);
       return res.status(200).json({ status: existed ? 'updated' : 'added' });
     }
 
     if (req.method === 'DELETE') {
       const nf = req.query.nf;
       if (!NF.test(nf || '')) return res.status(400).json({ error: 'Número inválido.' });
-      await r.del('excedente:' + nf);
-      await r.zrem('excedentes', nf);
+      await delRecord(r, 'excedente:' + nf, 'excedentes', nf);
       return res.status(200).json({ deleted: true });
     }
     return res.status(405).json({ error: 'Método não suportado.' });
-  } catch (e) {
-    return res.status(500).json({ error: 'Erro interno. Tente mais tarde.' });
+}
+
+function validate(req, res) {
+  if (req.method === 'DELETE') {
+    if (!NF.test(req.query.nf || '')) { res.status(400).json({ error: 'Número inválido.' }); return false; }
+    return true;
   }
-};
+  if (req.method !== 'POST') return true;
+  const b = req.body || {};
+  if (!NF.test(b.nf || '') || !validDate(b.data)) { res.status(400).json({ error: `Número ou data da fatura inválidos (data: ${b.data}).` }); return false; }
+  if (!Array.isArray(b.lines) || !b.lines.length || b.lines.length > 60) { res.status(400).json({ error: 'Linhas inválidas.' }); return false; }
+  for (const l of b.lines) {
+    if (!l || !validPeriod(l.ini, l.fim, 400) || !num(l.kwh, 1e6) || !num(l.p, 10) || !num(l.v, 1e5)) {
+      res.status(400).json({ error: `Há uma linha inválida (ini: ${l && l.ini}, fim: ${l && l.fim}, kWh, preço ou valor).` }); return false;
+    }
+  }
+  for (let i = 0; i < b.lines.length; i++) for (let j = i + 1; j < b.lines.length; j++) {
+    const a = b.lines[i], c = b.lines[j];
+    if (a.ini <= c.fim && a.fim >= c.ini) { res.status(400).json({ error: 'Linhas duplicadas ou sobrepostas na mesma fatura.' }); return false; }
+  }
+  return true;
+}
