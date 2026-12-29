@@ -78,5 +78,9 @@ function validate(req, res) {
       res.status(400).json({ error: `Há uma linha inválida (ini: ${l && l.ini}, fim: ${l && l.fim}, kWh, preço ou valor).` }); return false;
     }
   }
+  for (let i = 0; i < b.lines.length; i++) for (let j = i + 1; j < b.lines.length; j++) {
+    const a = b.lines[i], c = b.lines[j];
+    if (a.ini <= c.fim && a.fim >= c.ini) { res.status(400).json({ error: 'Linhas duplicadas ou sobrepostas na mesma fatura.' }); return false; }
+  }
   return true;
 }

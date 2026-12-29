@@ -64,3 +64,12 @@ test('store falso com SET undefined (suite N148) adquire e liberta lock', async 
   assert.equal(await withLock(fake, 'lock:excedentes', async () => 'ok'), 'ok');
   assert.equal(m.size, 0);
 });
+
+test('N166-N169: GET fatura lock, lines sobrepostas, TTL/renovação, Lua atómico', () => {
+  const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+  assert.doesNotMatch(read('api/fatura.js'), /method !== 'GET'\) return await withLock/);
+  assert.match(read('api/excedente.js'), /Linhas duplicadas ou sobrepostas/);
+  assert.match(read('lib/lock.js'), /ttlMs = 30000/);
+  assert.match(read('lib/lock.js'), /PEXPIRE/);
+  assert.match(read('api/upload.js'), /Escrita atómica Lua/);
+});

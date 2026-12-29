@@ -15,8 +15,7 @@ module.exports = async (req, res) => {
   try {
     const r = db.redis();
     if (req.method !== 'GET' && !validate(req, res)) return; // inválido: 400 sem tocar Redis/lock
-    if (req.method !== 'GET') return await withLock(r, 'lock:faturas', () => handle(req, res, r));
-    return await handle(req, res, r);
+    return await withLock(r, 'lock:faturas', () => handle(req, res, r)); // GET também: limpeza manual escreve
   } catch (e) {
     return res.status(500).json({ error: 'Erro interno. Tente mais tarde.' });
   }

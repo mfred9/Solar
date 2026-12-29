@@ -46,7 +46,7 @@ module.exports = async (req, res) => {
     const r = db.redis();
     return await withLock(r, 'lock:upload', async () => {
     const existing = valid.length ? await r.mget(...valid.map(d => 'eredes:day:' + d.date)) : [];
-    const pipe = r.pipeline();
+    const pending = [];
     let writes = 0;
     valid.forEach((d, idx) => {
       const ex = existing[idx];
@@ -54,11 +54,22 @@ module.exports = async (req, res) => {
       else if (ex.s === 'R' && d.s === 'E') { out.kept++; return; } // nunca trocar dados reais por estimados
       else if (same(ex.c, d.c) && same(ex.i, d.i) && ex.s === d.s) { out.same++; return; }
       else out.updated++; // valores diferentes, ou o mesmo dia que passou de estimado a real
-      pipe.set('eredes:day:' + d.date, d);
-      pipe.zadd('eredes:days', { score: Number(d.date.replace(/-/g, '')), member: d.date });
+      pending.push(d);
       writes++;
     });
-    if (writes) await pipe.exec(); // um pipeline vazio dá erro («Pipeline is empty») quando todos os dias já existem
+    if (writes) {
+      if (typeof r.eval === 'function') {
+        // Escrita atómica Lua: dias + índice numa só operação.
+        await r.eval(`for i = 1, #ARGV do local d = cjson.decode(ARGV[i])
+          redis.call('SET', 'eredes:day:' .. d.date, ARGV[i])
+          redis.call('ZADD', 'eredes:days', tonumber((d.date:gsub('-', ''))), d.date) end return #ARGV`,
+          [], pending.map(d => JSON.stringify(d)));
+      } else {
+        const pipe = r.pipeline();
+        for (const d of pending) { pipe.set('eredes:day:' + d.date, d); pipe.zadd('eredes:days', { score: Number(d.date.replace(/-/g, '')), member: d.date }); }
+        await pipe.exec();
+      }
+    }
     return res.status(200).json(out);
     });
   } catch (e) {
