@@ -8,6 +8,7 @@ const { auditBegin, auditFinish, auditRepair } = require('../lib/audit');
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const { validDate, validPeriod } = require('../lib/dates');
+const { reconcileFatura } = require('../lib/reconcile');
 const NF = /^[A-Za-z0-9.\/ -]{0,40}$/;
 const money = v => typeof v === 'number' && isFinite(v) && v >= -100000 && v <= 100000;
 
@@ -106,6 +107,8 @@ async function handle(req, res, r) {
       if (outra) return res.status(409).json({ error: `Sobrepõe-se à fatura de ${outra.ini} a ${outra.fim}. Apague-a primeiro, se for engano.` });
       if (!NF.test(b.nf || '')) return res.status(400).json({ error: 'Número de fatura inválido.' });
       const rec = { ini: b.ini, fim: b.fim, nf: b.nf || '', kwh: b.kwh, en: b.en, pot: b.pot, tax: b.tax, iva: b.iva, total: b.total };
+      const recon = reconcileFatura(b);
+      if (!recon.reconciled) rec.reconciliacao = { divergencia: recon.divergence, tolerancia: recon.tolerance, confirmado: true };
       const existed = await r.get('fatura:' + b.ini);
       const { deletedAt, motivo, ...existedClean } = existed || {};
       if (existed && !deletedAt && JSON.stringify(existed) === JSON.stringify(rec)) {
@@ -163,7 +166,12 @@ function validate(req, res) {
     res.status(400).json({ error: `Período inválido (${campo}).` }); return false;
   }
   for (const k of ['kwh', 'en', 'pot', 'tax', 'iva', 'total']) {
-    if (!money(b[k])) { res.status(400).json({ error: `Valor inválido em «${k}».` }); return false; }
+    if (!money(b[k])) { res.status(400).json({ error: `Valor inválido ou ausente em «${k}» (ausência não é zero).` }); return false; }
+  }
+  const recon = reconcileFatura(b);
+  if (!recon.reconciled && b.confirmDivergence !== true) {
+    res.status(409).json({ error: `Parcelas divergem do total em ${recon.divergence} € (tolerância ${recon.tolerance} €). Confirme para guardar.`, needsConfirmation: true, reconciliacao: recon });
+    return false;
   }
   if (!NF.test(b.nf || '')) { res.status(400).json({ error: 'Número de fatura inválido.' }); return false; }
   return true;
