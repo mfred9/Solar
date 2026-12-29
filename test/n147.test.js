@@ -75,3 +75,18 @@ test('todas as APIs aplicam headers; sem erro interno nem cache privada', () => 
     assert.ok(!/Cache-Control.*private/.test(s), f);
   }
 });
+
+test('vercel.json: headers HTTP só página, CSP meta + frame-ancestors', () => {
+  const cfg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'vercel.json'), 'utf8'));
+  assert.deepEqual(cfg.headers.map(h => h.source), ['/', '/index.html']);
+  for (const rule of cfg.headers) {
+    const h = Object.fromEntries(rule.headers.map(x => [x.key, x.value]));
+    assert.match(h['Content-Security-Policy'], /default-src 'self'/);
+    assert.match(h['Content-Security-Policy'], /frame-ancestors 'none'/);
+    assert.match(h['Content-Security-Policy'], /object-src 'none'/);
+    assert.ok(!/script-src[^;]*unsafe-inline/.test(h['Content-Security-Policy']));
+    assert.equal(h['X-Content-Type-Options'], 'nosniff');
+    assert.equal(h['Referrer-Policy'], 'no-referrer');
+    assert.equal(h['X-Frame-Options'], 'DENY');
+  }
+});
