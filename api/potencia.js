@@ -1,11 +1,14 @@
 // Análise da potência: maiores picos de 15 min e contagem de leituras
 // acima de limiares (?t=3.68,4.14,...). N154: ?from&to limita ao
-// período, ?k= define o top-K (omissão 10) guardado em memória
+// período, ?k= define o top-K (omissão 10) guardado em memória.
+// N154-1: sem período é limitado por omissão aos últimos
+// POTENCIA_DEFAULT_DAYS dias — nunca full scan; histórico completo
+// só com período explícito (a UI passa o intervalo que tem).
 // limitada — nunca todos os picos — e dias por limiar contados em
 // streaming sem Set por limiar. Cobertura/comandos medidos em meta.
 const db = require('../lib/db');
 const { applyApiHeaders } = require('../lib/headers');
-const { envInt, parsePeriod, periodDates, scanDays, topK } = require('../lib/perf');
+const { envInt, parsePeriod, periodDates, defaultPeriod, scanDays, topK } = require('../lib/perf');
 
 module.exports = async (req, res) => {
   applyApiHeaders(res);
@@ -23,7 +26,9 @@ module.exports = async (req, res) => {
   const t0 = Date.now();
   try {
     const r = db.redis();
-    const dates = await periodDates(r, period);
+    const effPeriod = (!period.from && !period.to)
+      ? defaultPeriod(envInt('POTENCIA_DEFAULT_DAYS', 366, 1, 3660)) : period;
+    const dates = await periodDates(r, effPeriod);
     const peaks = topK(k);
     const cnt = th.map(() => ({ count: 0, days: 0, lastDay: null }));
     let readings = 0;
@@ -44,7 +49,7 @@ module.exports = async (req, res) => {
       peaks: peaks.list(),
       thresholds: th.map((t, j) => ({ kw: t, count: cnt[j].count, days: cnt[j].days })),
       meta: {
-        from: period.from, to: period.to, k, missingDays: missing, incomplete: missing > 0,
+        from: effPeriod.from, to: effPeriod.to, k, missingDays: missing, incomplete: missing > 0,
         redisCommands: 1 + commands, durationMs: Date.now() - t0,
       },
     });

@@ -1,11 +1,14 @@
 // Dias guardados resumidos. N154: ?from&to limita ao período (zrange
-// por score), ?limit&offset pagina, ?aggregate=month devolve agregados
-// mensais em streaming. Sem parâmetros mantém o comportamento atual.
+// por score), ?limit&offset pagina com corte no índice, ?aggregate=month
+// devolve agregados mensais em streaming. N154-1: sem parâmetros é
+// limitado por omissão (últimos DATA_DEFAULT_DAYS dias, página
+// DATA_DEFAULT_LIMIT) — nunca full scan; histórico completo só com
+// período/paginação explícitos (a UI pagina).
 // Cobertura explícita: dias do índice sem linha válida contam como
 // missing e marcam incomplete, nunca viram zero silencioso.
 const db = require('../lib/db');
 const { applyApiHeaders } = require('../lib/headers');
-const { envInt, parsePeriod, periodDates, scanDays, daySummary, monthlyAggregate } = require('../lib/perf');
+const { envInt, parsePeriod, periodDates, periodPage, periodCount, defaultPeriod, scanDays, daySummary, monthlyAggregate } = require('../lib/perf');
 
 module.exports = async (req, res) => {
   applyApiHeaders(res);
@@ -27,35 +30,42 @@ module.exports = async (req, res) => {
   const t0 = Date.now();
   try {
     const r = db.redis();
-    const dates = await periodDates(r, period);
-    const meta = { from: period.from, to: period.to, totalDays: dates.length };
-    // offset sem limit não contorna o teto de página: pagina com
-    // pageMax. Sem limit nem offset mantém o comportamento atual.
-    const effectiveLimit = limit ?? (q.offset !== undefined ? pageMax : null);
+    // Sem período nem paginação nem agregado: período+ página por
+    // omissão limitados. Agregado explícito mantém streaming do
+    // período pedido (resposta limitada a pageMax meses).
+    const bare = !period.from && !period.to && q.limit === undefined && q.offset === undefined && !q.aggregate;
+    const effPeriod = bare ? defaultPeriod(envInt('DATA_DEFAULT_DAYS', 366, 1, 3660)) : period;
+    const defaultLimit = Math.min(envInt('DATA_DEFAULT_LIMIT', 366, 1, 10000), pageMax);
+    const effectiveLimit = limit ?? (bare ? defaultLimit : pageMax);
     if (q.aggregate === 'month') {
+      const dates = await periodDates(r, effPeriod);
       const agg = monthlyAggregate();
       const { commands, missing } = await scanDays(r, dates, (d, row) => agg.add(d, row));
       const allMonths = agg.list();
-      const months = effectiveLimit ? allMonths.slice(offset, offset + effectiveLimit) : allMonths.slice(offset);
+      const months = allMonths.slice(offset, offset + effectiveLimit);
       return res.status(200).json({
         months,
         meta: {
-          ...meta, offset, limit: effectiveLimit, returned: months.length,
+          from: effPeriod.from, to: effPeriod.to, totalDays: dates.length,
+          offset, limit: effectiveLimit, returned: months.length,
           missingDays: missing, incomplete: missing > 0,
           hasMore: offset + months.length < allMonths.length,
           redisCommands: 1 + commands, durationMs: Date.now() - t0,
         },
       });
     }
-    const page = effectiveLimit ? dates.slice(offset, offset + effectiveLimit) : dates.slice(offset);
+    // Corte no índice antes do fetch; total por zcount, sem buscar datas.
+    const totalDays = await periodCount(r, effPeriod);
+    const page = await periodPage(r, effPeriod, offset, effectiveLimit);
     const days = [];
     const { commands, missing } = await scanDays(r, page, (d, row) => { if (row) days.push(daySummary(d, row)); });
     return res.status(200).json({
       days,
       meta: {
-        ...meta, offset, limit: effectiveLimit, returned: days.length, missingDays: missing,
-        incomplete: missing > 0, hasMore: offset + page.length < dates.length,
-        redisCommands: 1 + commands, durationMs: Date.now() - t0,
+        from: effPeriod.from, to: effPeriod.to, totalDays,
+        offset, limit: effectiveLimit, returned: days.length, missingDays: missing,
+        incomplete: missing > 0, hasMore: offset + page.length < totalDays,
+        redisCommands: 2 + commands, durationMs: Date.now() - t0,
       },
     });
   } catch (e) {

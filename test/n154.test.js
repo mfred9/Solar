@@ -63,7 +63,7 @@ test('histórico 1/5/10 anos: período só busca o período, agregado mensal lim
     assert.equal(one.code, 200);
     assert.equal(one.body.days.length, 28);
     assert.equal(redis.calls.fetched, 28, `${years} anos: fetch fora do período`);
-    assert.equal(one.body.meta.redisCommands, 2);
+    assert.equal(one.body.meta.redisCommands, 3); // zcount+zrange+mget (N154-1)
     const agg = await call(data, { aggregate: 'month' });
     assert.equal(agg.body.months.length, years * 12);
     assert.equal(agg.body.months[0].days, 28);

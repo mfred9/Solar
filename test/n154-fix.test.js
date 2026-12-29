@@ -70,10 +70,12 @@ test('data: offset sem limit respeita DATA_PAGE_MAX; agregado pagina meses', asy
   const off2 = await call(data, { offset: '80' });
   assert.equal(off2.body.days.length, 4);
   assert.equal(off2.body.meta.hasMore, false);
-  // sem parâmetros mantém comportamento atual (histórico todo)
+  // sem parâmetros: limitado por omissão (N154-1); 84 dias cabem no
+  // período/página por omissão, mas o limite vem declarado em meta
   const all = await call(data, {});
-  assert.equal(all.body.days.length, 84);
-  assert.equal(all.body.meta.limit, null);
+  assert.equal(all.body.days.length, 10); // teto DATA_PAGE_MAX=10 deste teste
+  assert.equal(all.body.meta.limit, 10);
+  assert.equal(all.body.meta.hasMore, true);
   // agregado: limit/offset aplicam-se aos meses, não são ignorados
   const agg = await call(data, { aggregate: 'month', limit: '2' });
   assert.equal(agg.body.months.length, 2);

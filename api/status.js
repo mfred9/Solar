@@ -3,6 +3,9 @@
 // final do Fred pendente, §18) e stale rotulado: se o refresh falhar,
 // o último estado conhecido é devolvido marcado como cache antigo,
 // nunca apresentado como fresco. Single-flight em pedidos concorrentes.
+// N154-2: cache dentro do TTL também vem rotulada no texto mostrado
+// (idade), e qualquer mutação auditada incrementa status:version no
+// Redis, invalidando a cache mesmo dentro do TTL e entre instâncias.
 const db = require('../lib/db');
 const { applyApiHeaders } = require('../lib/headers');
 const { foxReport } = require('../lib/fox');
@@ -29,9 +32,11 @@ module.exports = async (req, res) => {
   applyApiHeaders(res);
   if (!(await db.authOk(req, res))) return;
   try {
-    const { value, cached, stale, ageMs } = await cache.get(refresh);
+    let version = null;
+    try { version = await db.redis().get('status:version'); } catch (e) { /* sem versão: TTL manda */ }
+    const { value, cached, stale, ageMs } = await cache.get(refresh, Date.now(), version ?? 0);
     const out = JSON.parse(JSON.stringify(value));
-    if (stale) {
+    if (cached) {
       const label = ` (cache de há ${Math.round(ageMs / 1000)} s)`;
       out.db.text += label; out.fox.text += label;
     }
