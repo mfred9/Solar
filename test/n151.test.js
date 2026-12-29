@@ -35,3 +35,17 @@ test('lacuna/null cobertura e kwh incompleto null, completo soma', () => {
   assert.equal(kwhComplete(x.gen, false), null);
   assert.equal(kwhComplete(Array(288).fill(1), true), 24);
 });
+
+test('N174 outono minuto a minuto segunda passagem; N175 inválidos não contam cobertura', () => {
+  const labels = ['01:00','01:05','01:55'];
+  const x = bucketDay({ generationPower: [
+    ...pts('2026-10-25', labels, 1), ...pts('2026-10-25', labels, 3),
+    { t: '2026-10-25 02:00', v: NaN }, { t: '2026-10-25 02:05', v: -1 },
+  ] }, '2026-10-25', TZ);
+  for (const label of labels) {
+    const idx = x.t.map((t, i) => t === label ? i : -1).filter(i => i >= 0);
+    assert.equal(x.gen[idx[0]], 1); assert.equal(x.gen[idx[1]], 3);
+  }
+  assert.equal(x.invalid.length, 2);
+  assert.equal(x.coverage.generationPower.received, 6);
+});
