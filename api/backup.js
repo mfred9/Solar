@@ -17,7 +17,7 @@
 const crypto = require('crypto');
 const db = require('../lib/db');
 const { applyApiHeaders } = require('../lib/headers');
-const { internal } = require('../lib/errors');
+const { internal, sendError, wrap } = require('../lib/errors');
 const { withLocks, DATA_LOCKS } = require('../lib/lock');
 const { putRecord, softDeleteRecord } = require('../lib/atomic');
 const { auditBegin, auditFinish, auditRepair, auditEntries, auditState, auditCore, putAuditEntry } = require('../lib/audit');
@@ -136,7 +136,7 @@ function normalizeAudit(e) {
   return { key, entry, core, explicitKey: e.key !== undefined };
 }
 
-module.exports = async (req, res) => {
+const handler = async (req, res) => {
   applyApiHeaders(res);
   if (!(await db.authOk(req, res))) return;
   try {
@@ -145,9 +145,9 @@ module.exports = async (req, res) => {
     // coleções/auditoria (o GET em si nunca escreve dados).
     if (req.method === 'GET')
       return await withLocks(r, DATA_LOCKS, async () => res.status(200).json(buildExport(await collect(r))));
-    if (req.method !== 'POST') return res.status(405).json({ error: 'Método não suportado.' });
+    if (req.method !== 'POST') return sendError(req, res, 405, 'method_not_allowed', 'Método não suportado.')
     const err = verifyExport(req.body);
-    if (err) return res.status(400).json({ error: `Backup inválido: ${err}.` });
+    if (err) return sendError(req, res, 400, 'validation_error', 'Pedido inválido. Verifique os valores.')
 
     // Validação completa antes do lock: inválido não toca Redis/lock.
     const data = { faturas: [], excedentes: [], eredesDays: [], audit: [] };
@@ -156,25 +156,25 @@ module.exports = async (req, res) => {
       const seen = new Map();
       for (const raw of req.body.data[c.name]) {
         const rec = normalize(c, raw);
-        if (!rec) return res.status(400).json({ error: `Registo inválido em ${c.name}: ${(raw && c.id(raw)) || '?'}.` });
+        if (!rec) return sendError(req, res, 400, 'validation_error', 'Pedido inválido. Verifique os valores.')
         const id = c.id(rec), prev = seen.get(id);
         if (prev) {
           if (canonical(prev) === canonical(rec)) { duplicates++; continue; } // duplicado igual: colapsa explícito
-          return res.status(400).json({ error: `Duplicado diferente em ${c.name}: ${id}. Nada foi escrito.` });
+          return sendError(req, res, 400, 'validation_error', 'Pedido inválido. Verifique os valores.')
         }
         seen.set(id, rec); data[c.name].push(rec);
       }
     }
     const overlap = overlapsInFile(data);
-    if (overlap) return res.status(400).json({ error: `Períodos sobrepostos no backup (${overlap}). Nada foi escrito.` });
+    if (overlap) return sendError(req, res, 400, 'validation_error', 'Pedido inválido. Verifique os valores.')
     const seenAudit = new Map();
     for (const raw of req.body.data.audit || []) {
       const a = normalizeAudit(raw);
-      if (!a) return res.status(400).json({ error: 'Entrada de auditoria inválida no backup. Nada foi escrito.' });
+      if (!a) return sendError(req, res, 400, 'validation_error', 'Entrada de auditoria inválida no backup. Nada foi escrito.')
       const prev = seenAudit.get(a.key);
       if (prev) {
         if (canonical(prev.core) === canonical(a.core)) { duplicates++; continue; }
-        return res.status(400).json({ error: 'Auditoria duplicada diferente no backup. Nada foi escrito.' });
+        return sendError(req, res, 400, 'validation_error', 'Auditoria duplicada diferente no backup. Nada foi escrito.')
       }
       seenAudit.set(a.key, a); data.audit.push(a);
     }
@@ -217,7 +217,7 @@ module.exports = async (req, res) => {
         else if (a.explicitKey || !existingContent.has(canonical(a.core))) auditPlan.push(a);
       }
       if (conflicts.length)
-        return res.status(409).json({ error: `Conflito com registos existentes (${conflicts.join(', ')}). Nada foi escrito.` });
+        return sendError(req, res, 409, 'conflict', 'Conflito com registos existentes.')
       // Intenção antes das escritas: falha a meio + retry do mesmo
       // ficheiro repara a auditoria do import (contagem original).
       const pend = (plan.length || auditPlan.length)
@@ -239,3 +239,4 @@ module.exports = async (req, res) => {
     return internal(req, res, e);
   }
 };
+module.exports = wrap(handler);

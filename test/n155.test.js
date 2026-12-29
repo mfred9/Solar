@@ -47,3 +47,40 @@ test('Fox não expõe env/corpo/msg upstream; APIs usam helper', () => {
     assert.match(fs.readFileSync(path.join(__dirname, '..', 'api', f + '.js'), 'utf8'), /upstream\(req, res, r\.error\)/);
   }
 });
+
+test('log sem query/causa livre, duração não null, wrap exceção, 4xx/UI correlation', async () => {
+  const { wrap, sendError, routeOf } = require('../lib/errors');
+  assert.equal(routeOf('/api/fatura?ini=2026-01-01&token=x'), '/api/fatura');
+  const logs = []; const orig = console.error; console.error = s => logs.push(s);
+  try {
+    const h = wrap(async () => { throw new Error('fatura 2026-01-01 valor 99 cookie=abc Basic xyz https://u:p@host/'); });
+    const res = mockRes();
+    await h({ url: '/api/fox?token=segredo', headers: {} }, res);
+    assert.equal(res.statusCode, 500);
+    assert.equal(res.body.code, 'internal_error');
+    const res4 = mockRes();
+    sendError({ url: '/api/data?x=1', headers: {} }, res4, 400, 'validation_error', 'Pedido inválido.');
+    assert.equal(res4.body.code, 'validation_error');
+    assert.ok(res4.body.correlationId);
+  } finally { console.error = orig; }
+  const j = JSON.parse(logs[0]);
+  assert.equal(j.route, '/api/fox');
+  assert.equal(typeof j.durationMs, 'number');
+  assert.doesNotMatch(logs[0], /2026-01-01|cookie|Basic|u:p|token=segredo/);
+  const index = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.match(index, /ref\. \$\{j\.correlationId\}/);
+  for (const f of fs.readdirSync(path.join(__dirname, '..', 'api'))) {
+    const src = fs.readFileSync(path.join(__dirname, '..', 'api', f), 'utf8');
+    assert.match(src, /module\.exports = wrap\(handler\)/, f);
+    assert.doesNotMatch(src, /res\.status\(4\d\d\)\.json/, f);
+  }
+});
+
+test('4xx detalhe seguro data/ano, segredo não ecoa', () => {
+  const { safeValue } = require('../lib/errors');
+  assert.equal(safeValue('2026-02-29'), '2026-02-29');
+  assert.equal(safeValue('2026'), '2026');
+  assert.equal(safeValue('token-segredo'), '[inválido]');
+  const fox = fs.readFileSync(path.join(__dirname, '..', 'api/fox.js'), 'utf8');
+  assert.match(fox, /year: \$\{safeValue/);
+});

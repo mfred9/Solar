@@ -2,7 +2,7 @@
 // Chave: excedente:<nº da fatura> — gravar a mesma fatura outra vez não duplica.
 const db = require('../lib/db');
 const { applyApiHeaders } = require('../lib/headers');
-const { internal } = require('../lib/errors');
+const { internal, sendError, wrap, safeValue } = require('../lib/errors');
 const { withLock } = require('../lib/lock');
 const { putRecord, softDeleteRecord, restoreRecord } = require('../lib/atomic');
 const { auditBegin, auditFinish, auditRepair } = require('../lib/audit');
@@ -12,7 +12,7 @@ const { reconcileExcedente } = require('../lib/reconcile');
 const NF = /^[A-Za-z0-9.\/ -]{1,40}$/;
 const num = (v, max) => typeof v === 'number' && isFinite(v) && v >= 0 && v <= max;
 
-module.exports = async (req, res) => {
+const handler = async (req, res) => {
   applyApiHeaders(res);
   if (!(await db.authOk(req, res))) return;
   try {
@@ -42,7 +42,7 @@ async function handle(req, res, r) {
     if (req.method === 'POST' && req.query.action === 'restore') {
       const nf = (req.body && req.body.nf) || req.query.nf;
       const row = await r.get('excedente:' + nf);
-      if (!row) return res.status(404).json({ error: 'Fatura de venda não encontrada.' });
+      if (!row) return sendError(req, res, 404, 'not_found', 'Fatura de venda não encontrada.')
       if (!row.deletedAt) {
         await auditRepair(r, 'restore', 'excedente', JSON.stringify(row));
         return res.status(200).json({ status: 'same' });
@@ -56,17 +56,17 @@ async function handle(req, res, r) {
 
     if (req.method === 'POST') {
       const b = req.body || {};
-      if (!NF.test(b.nf || '') || !validDate(b.data)) return res.status(400).json({ error: `Número ou data da fatura inválidos (data: ${b.data}).` });
-      if (!Array.isArray(b.lines) || !b.lines.length || b.lines.length > 60) return res.status(400).json({ error: 'Linhas inválidas.' });
+      if (!NF.test(b.nf || '') || !validDate(b.data)) return sendError(req, res, 400, 'validation_error', `Número ou data da fatura inválidos (data: ${safeValue(b.data)}).`)
+      if (!Array.isArray(b.lines) || !b.lines.length || b.lines.length > 60) return sendError(req, res, 400, 'validation_error', 'Linhas inválidas.')
       for (const l of b.lines) {
         if (!l || !validPeriod(l.ini, l.fim, 400) || !num(l.kwh, 1e6) || !num(l.p, 10) || !num(l.v, 1e5)) {
-          return res.status(400).json({ error: `Há uma linha inválida (ini: ${l && l.ini}, fim: ${l && l.fim}, kWh, preço ou valor).` });
+          return sendError(req, res, 400, 'validation_error', `Há uma linha inválida (ini: ${safeValue(l && l.ini)}, fim: ${safeValue(l && l.fim)}, kWh, preço ou valor).`)
         }
       }
       const others = (await all()).filter(f => f.nf !== b.nf);
       for (const o of others) for (const a of o.lines) for (const l of b.lines) {
         if (l.ini <= a.fim && l.fim >= a.ini) {
-          return res.status(409).json({ error: `Sobrepõe-se à fatura ${o.nf} (${a.ini} a ${a.fim}). Apague-a primeiro, se for engano.` });
+          return sendError(req, res, 409, 'conflict', 'Conflito com registos existentes.')
         }
       }
       const lines = b.lines.map(l => ({ ini: l.ini, fim: l.fim, kwh: l.kwh, p: l.p, v: l.v }));
@@ -96,7 +96,7 @@ async function handle(req, res, r) {
 
     if (req.method === 'DELETE') {
       const nf = req.query.nf;
-      if (!NF.test(nf || '')) return res.status(400).json({ error: 'Número inválido.' });
+      if (!NF.test(nf || '')) return sendError(req, res, 400, 'validation_error', 'Número inválido.')
       const row = await r.get('excedente:' + nf);
       if (!row || row.deletedAt) {
         await auditRepair(r, 'delete', 'excedente', nf); // retry repara auditoria em falta
@@ -109,36 +109,37 @@ async function handle(req, res, r) {
       await auditFinish(r, pend);
       return res.status(200).json({ deleted: true, recoverable: true });
     }
-    return res.status(405).json({ error: 'Método não suportado.' });
+    return sendError(req, res, 405, 'method_not_allowed', 'Método não suportado.')
 }
 
 function validate(req, res) {
   if (req.method === 'DELETE') {
-    if (!NF.test(req.query.nf || '')) { res.status(400).json({ error: 'Número inválido.' }); return false; }
+    if (!NF.test(req.query.nf || '')) { sendError(req, res, 400, 'validation_error', 'Número inválido.'); return false; }
     return true;
   }
   if (req.method !== 'POST') return true;
   if (req.query.action === 'restore') {
     const nf = (req.body && req.body.nf) || req.query.nf;
-    if (!NF.test(nf || '')) { res.status(400).json({ error: 'Número inválido.' }); return false; }
+    if (!NF.test(nf || '')) { sendError(req, res, 400, 'validation_error', 'Número inválido.'); return false; }
     return true;
   }
   const b = req.body || {};
-  if (!NF.test(b.nf || '') || !validDate(b.data)) { res.status(400).json({ error: `Número ou data da fatura inválidos (data: ${b.data}).` }); return false; }
-  if (!Array.isArray(b.lines) || !b.lines.length || b.lines.length > 60) { res.status(400).json({ error: 'Linhas inválidas.' }); return false; }
+  if (!NF.test(b.nf || '') || !validDate(b.data)) { sendError(req, res, 400, 'validation_error', `Número ou data da fatura inválidos (data: ${safeValue(b.data)}).`); return false; }
+  if (!Array.isArray(b.lines) || !b.lines.length || b.lines.length > 60) { sendError(req, res, 400, 'validation_error', 'Linhas inválidas.'); return false; }
   for (const l of b.lines) {
     if (!l || !validPeriod(l.ini, l.fim, 400) || !num(l.kwh, 1e6) || !num(l.p, 10) || !num(l.v, 1e5)) {
-      res.status(400).json({ error: `Há uma linha inválida (ini: ${l && l.ini}, fim: ${l && l.fim}, kWh, preço ou valor).` }); return false;
+      sendError(req, res, 400, 'validation_error', `Há uma linha inválida (ini: ${safeValue(l && l.ini)}, fim: ${safeValue(l && l.fim)}, kWh, preço ou valor).`); return false;
     }
   }
   for (let i = 0; i < b.lines.length; i++) for (let j = i + 1; j < b.lines.length; j++) {
     const a = b.lines[i], c = b.lines[j];
-    if (a.ini <= c.fim && a.fim >= c.ini) { res.status(400).json({ error: 'Linhas duplicadas ou sobrepostas na mesma fatura.' }); return false; }
+    if (a.ini <= c.fim && a.fim >= c.ini) { sendError(req, res, 400, 'validation_error', 'Linhas duplicadas ou sobrepostas na mesma fatura.'); return false; }
   }
   const recon = reconcileExcedente(b.lines);
   if (!recon.reconciled && b.confirmDivergence !== true) {
-    res.status(409).json({ error: `kWh×preço diverge do valor em ${recon.divergence} € (tolerância ${recon.tolerance} €) ou há linhas repetidas/ambíguas. Confirme para guardar.`, needsConfirmation: true, reconciliacao: recon });
+    sendError(req, res, 409, 'needs_confirmation', `kWh×preço diverge do valor em ${recon.divergence} € (tolerância ${recon.tolerance} €) ou há linhas repetidas/ambíguas. Confirme para guardar.`, null, null, { needsConfirmation: true, reconciliacao: recon });
     return false;
   }
   return true;
 }
+module.exports = wrap(handler);

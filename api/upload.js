@@ -2,7 +2,7 @@
 // Chave de cada dia: eredes:day:AAAA-MM-DD  (gravar o mesmo dia outra vez não cria duplicados).
 const db = require('../lib/db');
 const { applyApiHeaders } = require('../lib/headers');
-const { internal } = require('../lib/errors');
+const { internal, sendError, wrap } = require('../lib/errors');
 const { validDate, isFuture } = require('../lib/dates');
 const { withLock } = require('../lib/lock');
 const { auditBegin, auditFinish, auditRepair } = require('../lib/audit');
@@ -10,13 +10,13 @@ const { auditBegin, auditFinish, auditRepair } = require('../lib/audit');
 const OK_LENGTHS = [92, 96, 100]; // 96 intervalos de 15 min; 92/100 nos dias de mudança de hora
 const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
 
-module.exports = async (req, res) => {
+const handler = async (req, res) => {
   applyApiHeaders(res);
-  if (req.method !== 'POST') return res.status(405).json({ error: 'Use POST.' });
+  if (req.method !== 'POST') return sendError(req, res, 405, 'method_not_allowed', 'Use POST.')
   if (!(await db.authOk(req, res))) return;
   const days = req.body && req.body.days;
   if (!Array.isArray(days) || days.length > 62) {
-    return res.status(400).json({ error: 'Pedido inválido (máx. 62 dias por envio).' });
+    return sendError(req, res, 400, 'validation_error', 'Pedido inválido (máx. 62 dias por envio).')
   }
 
   const out = { added: 0, same: 0, updated: 0, kept: 0, rejected: [] };
@@ -84,3 +84,4 @@ module.exports = async (req, res) => {
     return internal(req, res, e);
   }
 };
+module.exports = wrap(handler);

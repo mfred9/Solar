@@ -8,6 +8,7 @@
 // Redis, invalidando a cache mesmo dentro do TTL e entre instâncias.
 const db = require('../lib/db');
 const { applyApiHeaders } = require('../lib/headers');
+const { sendError, wrap } = require('../lib/errors');
 const { foxReport } = require('../lib/fox');
 const { envInt, statusCache } = require('../lib/perf');
 
@@ -28,7 +29,7 @@ async function refresh() {
   return out;
 }
 
-module.exports = async (req, res) => {
+const handler = async (req, res) => {
   applyApiHeaders(res);
   if (!(await db.authOk(req, res))) return;
   try {
@@ -49,4 +50,5 @@ module.exports = async (req, res) => {
     });
   }
 };
+module.exports = wrap(handler);
 module.exports._cache = cache;

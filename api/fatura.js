@@ -2,7 +2,7 @@
 // Chave: fatura:AAAA-MM-DD (início do período) — gravar a mesma fatura outra vez não duplica.
 const db = require('../lib/db');
 const { applyApiHeaders } = require('../lib/headers');
-const { internal } = require('../lib/errors');
+const { internal, sendError, wrap, safeValue } = require('../lib/errors');
 const { withLock } = require('../lib/lock');
 const { putRecord, softDeleteRecord, restoreRecord } = require('../lib/atomic');
 const { auditBegin, auditFinish, auditRepair } = require('../lib/audit');
@@ -13,7 +13,7 @@ const { reconcileFatura } = require('../lib/reconcile');
 const NF = /^[A-Za-z0-9.\/ -]{0,40}$/;
 const money = v => typeof v === 'number' && isFinite(v) && v >= -100000 && v <= 100000;
 
-module.exports = async (req, res) => {
+const handler = async (req, res) => {
   applyApiHeaders(res);
   if (!(await db.authOk(req, res))) return;
   try {
@@ -77,7 +77,7 @@ async function handle(req, res, r) {
     if (req.method === 'POST' && req.query.action === 'restore') {
       const ini = (req.body && req.body.ini) || req.query.ini;
       const row = await r.get('fatura:' + ini);
-      if (!row) return res.status(404).json({ error: 'Fatura não encontrada.' });
+      if (!row) return sendError(req, res, 404, 'not_found', 'Fatura não encontrada.')
       if (!row.deletedAt) {
         await auditRepair(r, 'restore', 'fatura', JSON.stringify(row));
         if (row.manual === true)
@@ -98,15 +98,15 @@ async function handle(req, res, r) {
       const b = req.body || {};
       // datas de fatura futuras: decisão pendente (N148 §18) — não rejeitar por futuro aqui.
       if (!validPeriod(b.ini, b.fim, 400)) {
-        const campo = !validDate(b.ini) ? `ini: ${b.ini}` : !validDate(b.fim) ? `fim: ${b.fim}` : `ini/fim: ${b.ini} a ${b.fim}`;
-        return res.status(400).json({ error: `Período inválido (${campo}).` });
+        const campo = !validDate(b.ini) ? `ini: ${safeValue(b.ini)}` : !validDate(b.fim) ? `fim: ${safeValue(b.fim)}` : `ini/fim: ${safeValue(b.ini)} a ${safeValue(b.fim)}`;
+        return sendError(req, res, 400, 'validation_error', `Período inválido (${campo}).`)
       }
       for (const k of ['kwh', 'en', 'pot', 'tax', 'iva', 'total']) {
-        if (!money(b[k])) return res.status(400).json({ error: `Valor inválido em «${k}».` });
+        if (!money(b[k])) return sendError(req, res, 400, 'validation_error', 'Pedido inválido. Verifique os valores.')
       }
       const outra = (await all()).find(f => f.ini !== b.ini && f.ini <= b.fim && f.fim >= b.ini);
-      if (outra) return res.status(409).json({ error: `Sobrepõe-se à fatura de ${outra.ini} a ${outra.fim}. Apague-a primeiro, se for engano.` });
-      if (!NF.test(b.nf || '')) return res.status(400).json({ error: 'Número de fatura inválido.' });
+      if (outra) return sendError(req, res, 409, 'conflict', 'Conflito com registos existentes.')
+      if (!NF.test(b.nf || '')) return sendError(req, res, 400, 'validation_error', 'Número de fatura inválido.')
       const rec = { ini: b.ini, fim: b.fim, nf: b.nf || '', kwh: b.kwh, en: b.en, pot: b.pot, tax: b.tax, iva: b.iva, total: b.total };
       const recon = reconcileFatura(b);
       if (!recon.reconciled) rec.reconciliacao = { divergencia: recon.divergence, tolerancia: recon.tolerance, confirmado: true };
@@ -133,7 +133,7 @@ async function handle(req, res, r) {
 
     if (req.method === 'DELETE') {
       const ini = req.query.ini;
-      if (!DATE.test(ini || '')) return res.status(400).json({ error: 'Data inválida.' });
+      if (!DATE.test(ini || '')) return sendError(req, res, 400, 'validation_error', `Data inválida (ini: ${safeValue(ini)}).`)
       const row = await r.get('fatura:' + ini);
       if (!row || row.deletedAt) {
         await auditRepair(r, 'delete', 'fatura', ini); // retry repara auditoria em falta
@@ -146,34 +146,35 @@ async function handle(req, res, r) {
       await auditFinish(r, pend);
       return res.status(200).json({ deleted: true, recoverable: true });
     }
-    return res.status(405).json({ error: 'Método não suportado.' });
+    return sendError(req, res, 405, 'method_not_allowed', 'Método não suportado.')
 }
 
 function validate(req, res) {
   if (req.method === 'DELETE') {
-    if (!DATE.test(req.query.ini || '')) { res.status(400).json({ error: 'Data inválida.' }); return false; }
+    if (!DATE.test(req.query.ini || '')) { sendError(req, res, 400, 'validation_error', `Data inválida (ini: ${safeValue(req.query.ini)}).`); return false; }
     return true;
   }
   if (req.method !== 'POST') return true;
   if (req.query.action === 'migrate') return true;
   if (req.query.action === 'restore') {
     const ini = (req.body && req.body.ini) || req.query.ini;
-    if (!DATE.test(ini || '')) { res.status(400).json({ error: 'Data inválida.' }); return false; }
+    if (!DATE.test(ini || '')) { sendError(req, res, 400, 'validation_error', `Data inválida (ini: ${safeValue(ini)}).`); return false; }
     return true;
   }
   const b = req.body || {};
   if (!validPeriod(b.ini, b.fim, 400)) {
-    const campo = !validDate(b.ini) ? `ini: ${b.ini}` : !validDate(b.fim) ? `fim: ${b.fim}` : `ini/fim: ${b.ini} a ${b.fim}`;
-    res.status(400).json({ error: `Período inválido (${campo}).` }); return false;
+    const campo = !validDate(b.ini) ? `ini: ${safeValue(b.ini)}` : !validDate(b.fim) ? `fim: ${safeValue(b.fim)}` : `ini/fim: ${safeValue(b.ini)} a ${safeValue(b.fim)}`;
+    sendError(req, res, 400, 'validation_error', `Período inválido (${campo}).`); return false;
   }
   for (const k of ['kwh', 'en', 'pot', 'tax', 'iva', 'total']) {
-    if (!money(b[k])) { res.status(400).json({ error: `Valor inválido ou ausente em «${k}» (ausência não é zero).` }); return false; }
+    if (!money(b[k])) { sendError(req, res, 400, 'validation_error', 'Pedido inválido. Verifique os valores.'); return false; }
   }
   const recon = reconcileFatura(b);
   if (!recon.reconciled && b.confirmDivergence !== true) {
-    res.status(409).json({ error: `Parcelas divergem do total em ${recon.divergence} € (tolerância ${recon.tolerance} €). Confirme para guardar.`, needsConfirmation: true, reconciliacao: recon });
+    sendError(req, res, 409, 'needs_confirmation', `Parcelas divergem do total em ${recon.divergence} € (tolerância ${recon.tolerance} €). Confirme para guardar.`, null, null, { needsConfirmation: true, reconciliacao: recon });
     return false;
   }
-  if (!NF.test(b.nf || '')) { res.status(400).json({ error: 'Número de fatura inválido.' }); return false; }
+  if (!NF.test(b.nf || '')) { sendError(req, res, 400, 'validation_error', 'Número de fatura inválido.'); return false; }
   return true;
 }
+module.exports = wrap(handler);

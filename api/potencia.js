@@ -8,20 +8,20 @@
 // streaming sem Set por limiar. Cobertura/comandos medidos em meta.
 const db = require('../lib/db');
 const { applyApiHeaders } = require('../lib/headers');
-const { internal } = require('../lib/errors');
+const { internal, sendError, wrap, safeValue } = require('../lib/errors');
 const { envInt, parsePeriod, periodDates, defaultPeriod, scanDays, topK } = require('../lib/perf');
 
-module.exports = async (req, res) => {
+const handler = async (req, res) => {
   applyApiHeaders(res);
   if (!(await db.authOk(req, res))) return;
   const q = req.query || {};
   const period = parsePeriod(q);
-  if (period.error) return res.status(400).json({ error: period.error });
+  if (period.error) return sendError(req, res, 400, 'validation_error', `Período inválido (ini: ${safeValue(q.from)}, fim: ${safeValue(q.to)}).`)
   const kMax = envInt('POTENCIA_K_MAX', 50, 1, 500);
   let k = 10;
   if (q.k !== undefined) {
     k = Number(q.k);
-    if (!Number.isInteger(k) || k < 1 || k > kMax) return res.status(400).json({ error: `Top-K inválido em «k»: ${q.k} (1–${kMax}).` });
+    if (!Number.isInteger(k) || k < 1 || k > kMax) return sendError(req, res, 400, 'validation_error', 'Pedido inválido. Verifique os valores.')
   }
   const th = String(q.t || '').split(',').map(Number).filter(v => isFinite(v) && v > 0 && v < 100).slice(0, 24);
   const t0 = Date.now();
@@ -58,3 +58,4 @@ module.exports = async (req, res) => {
     return internal(req, res, e);
   }
 };
+module.exports = wrap(handler);

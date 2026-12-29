@@ -2,11 +2,11 @@
 // A chave fica só no servidor (variáveis de ambiente), nunca no browser.
 const db = require('../lib/db');
 const { applyApiHeaders } = require('../lib/headers');
-const { upstream } = require('../lib/errors');
+const { upstream, sendError, wrap, safeValue } = require('../lib/errors');
 const { foxReport } = require('../lib/fox');
 const { validFoxPeriod } = require('../lib/dates');
 
-module.exports = async (req, res) => {
+const handler = async (req, res) => {
   applyApiHeaders(res);
   if (!(await db.authOk(req, res))) return;
   const int = v => /^\d+$/.test(String(v)) ? parseInt(v, 10) : NaN;
@@ -14,9 +14,10 @@ module.exports = async (req, res) => {
   const month = req.query.month ? int(req.query.month) : undefined;
   const day = req.query.day ? int(req.query.day) : undefined;
   if (!validFoxPeriod(year, month, day)) {
-    return res.status(400).json({ error: `Parâmetros inválidos (year: ${req.query.year}, month: ${req.query.month}, day: ${req.query.day}).` });
+    return sendError(req, res, 400, 'validation_error', `Parâmetros inválidos (year: ${safeValue(req.query.year)}, month: ${safeValue(req.query.month)}, day: ${safeValue(req.query.day)}).`)
   }
   const r = await foxReport(year, month, day);
   if (!r.ok) return upstream(req, res, r.error);
     return res.status(200).json({ year, month, day, ...r.data });
 };
+module.exports = wrap(handler);

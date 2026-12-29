@@ -8,25 +8,25 @@
 // missing e marcam incomplete, nunca viram zero silencioso.
 const db = require('../lib/db');
 const { applyApiHeaders } = require('../lib/headers');
-const { internal } = require('../lib/errors');
+const { internal, sendError, wrap, safeValue } = require('../lib/errors');
 const { envInt, parsePeriod, periodDates, periodPage, periodCount, defaultPeriod, scanDays, daySummary, monthlyAggregate } = require('../lib/perf');
 
-module.exports = async (req, res) => {
+const handler = async (req, res) => {
   applyApiHeaders(res);
   if (!(await db.authOk(req, res))) return;
   const q = req.query || {};
   const period = parsePeriod(q);
-  if (period.error) return res.status(400).json({ error: period.error });
-  if (q.aggregate && q.aggregate !== 'month') return res.status(400).json({ error: `Agregado inválido em «aggregate»: ${q.aggregate}.` });
+  if (period.error) return sendError(req, res, 400, 'validation_error', `Período inválido (ini: ${safeValue(q.from)}, fim: ${safeValue(q.to)}).`)
+  if (q.aggregate && q.aggregate !== 'month') return sendError(req, res, 400, 'validation_error', 'Pedido inválido. Verifique os valores.')
   const pageMax = envInt('DATA_PAGE_MAX', 1000, 1, 10000);
   let limit = null, offset = 0;
   if (q.limit !== undefined) {
     limit = Number(q.limit);
-    if (!Number.isInteger(limit) || limit < 1 || limit > pageMax) return res.status(400).json({ error: `Limite inválido em «limit»: ${q.limit} (1–${pageMax}).` });
+    if (!Number.isInteger(limit) || limit < 1 || limit > pageMax) return sendError(req, res, 400, 'validation_error', 'Pedido inválido. Verifique os valores.')
   }
   if (q.offset !== undefined) {
     offset = Number(q.offset);
-    if (!Number.isInteger(offset) || offset < 0) return res.status(400).json({ error: `Deslocamento inválido em «offset»: ${q.offset}.` });
+    if (!Number.isInteger(offset) || offset < 0) return sendError(req, res, 400, 'validation_error', 'Pedido inválido. Verifique os valores.')
   }
   const t0 = Date.now();
   try {
@@ -74,3 +74,4 @@ module.exports = async (req, res) => {
     return internal(req, res, e);
   }
 };
+module.exports = wrap(handler);
