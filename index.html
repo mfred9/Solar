@@ -2,7 +2,7 @@
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob: https://cdnjs.cloudflare.com https://cdn.sheetjs.com 'sha256-f77S6OgVpG70YhxgfXptTSJUVAPpswUZYQ/dUO1nJGw='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://cdnjs.cloudflare.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob: https://cdnjs.cloudflare.com https://cdn.sheetjs.com 'sha256-19iiDh90AMQskN1OTqUyBwinv4hRoGQpbqwPAI7+3Yw='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://cdnjs.cloudflare.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
@@ -75,6 +75,7 @@
   @keyframes fl { to { stroke-dashoffset:-19; } }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation:none !important; transition:none !important; scroll-behavior:auto !important; } }
   .hide { display:none; }
+  .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
 </style>
 </head>
 <body>
@@ -87,6 +88,7 @@
     <button id="btnSet" type="button">⚙ Definições</button>
   </div>
 
+  <div id="livePolite" class="sr-only" role="status" aria-live="polite"></div><div id="liveAssertive" class="sr-only" role="alert" aria-live="assertive"></div>
   <div class="tabs" role="tablist" aria-label="Secções">
     <button id="tabP" type="button" class="tab on" role="tab" aria-selected="true" aria-controls="viewP" tabindex="0">Painel</button>
     <button id="tabS" type="button" class="tab" role="tab" aria-selected="false" aria-controls="viewS" tabindex="-1">Solar</button>
@@ -103,7 +105,7 @@
     </div>
   </div>
 
-  <div id="msg" class="msg hide" role="status" aria-live="polite"></div>
+  <div id="msg" class="msg hide"></div>
 
   <div id="out" class="hide">
     <h2 id="title"></h2>
@@ -116,7 +118,7 @@
   </div>
 
   <div id="viewS" class="hide" role="tabpanel" aria-labelledby="tabS">
-    <div id="msgS" class="msg hide" role="status" aria-live="polite"></div>
+    <div id="msgS" class="msg hide"></div>
     <div class="row" style="margin-bottom:12px"><span class="sub" style="margin:0">Dados da Fox (API)</span><button id="sRefresh" type="button">Atualizar</button></div>
     <div class="nowrow" id="nowRow"></div>
     <div class="card" id="flowCard">
@@ -146,27 +148,27 @@
     <div class="card">
       <div class="row" style="margin-bottom:8px">
         <h2 style="margin:0">Curva do dia</h2>
-        <button id="dPrev" type="button">‹</button><input type="date" id="sDay"><button id="dNext" type="button">›</button>
+        <button id="dPrev" type="button" aria-label="Dia anterior">‹</button><label class="sr-only" for="sDay">Dia</label><input type="date" id="sDay"><button id="dNext" type="button" aria-label="Dia seguinte">›</button>
       </div>
       <p class="sub" id="sDaySum" style="margin:0 0 8px"></p>
       <div class="chart"><canvas id="cs1" role="img" aria-label="Gráfico solar do dia"></canvas><p class="sub chart-summary" id="sum-cs1"></p></div>
     </div>
 
     <div class="card">
-      <div class="row" style="margin-bottom:8px"><h2 style="margin:0">Produção diária</h2><input type="month" id="sMonth"></div>
+      <div class="row" style="margin-bottom:8px"><h2 style="margin:0">Produção diária</h2><label class="sr-only" for="sMonth">Mês</label><input type="month" id="sMonth"></div>
       <p class="sub" id="sMonthSum" style="margin:0 0 8px"></p>
       <div class="chart"><canvas id="cs2" role="img" aria-label="Gráfico solar mensal"></canvas><p class="sub chart-summary" id="sum-cs2"></p></div>
     </div>
 
     <div class="card">
-      <div class="row" style="margin-bottom:8px"><h2 style="margin:0">Produção mensal</h2><select id="sYear"></select></div>
+      <div class="row" style="margin-bottom:8px"><h2 style="margin:0">Produção mensal</h2><label class="sr-only" for="sYear">Ano</label><select id="sYear"></select></div>
       <p class="sub" id="sYearSum" style="margin:0 0 8px"></p>
       <div class="chart"><canvas id="cs3" role="img" aria-label="Gráfico solar anual"></canvas><p class="sub chart-summary" id="sum-cs3"></p></div>
     </div>
   </div>
 
   <div id="viewQ" class="hide" role="tabpanel" aria-labelledby="tabQ">
-    <div id="msgQ" class="msg hide" role="status" aria-live="polite"></div>
+    <div id="msgQ" class="msg hide"></div>
     <div class="row" style="margin-bottom:12px"><span class="sub" style="margin:0">Quanto os painéis pouparam na fatura (só o autoconsumo conta)</span><button id="qRefresh" type="button">Atualizar</button></div>
     <div class="bigrow">
       <div class="big" id="qBig"><span>Poupado com os painéis</span><b>–</b><small></small></div>
@@ -190,7 +192,7 @@
   </div>
 
   <div id="viewW" class="hide" role="tabpanel" aria-labelledby="tabW">
-    <div id="msgW" class="msg hide" role="status" aria-live="polite"></div>
+    <div id="msgW" class="msg hide"></div>
     <div class="row" style="margin-bottom:12px">
       <label for="wPow">Potência contratada: <select id="wPow"></select></label>
       <span class="sub" style="margin:0">Leituras de 15 min da E-Redes (energia comprada à rede)</span>
@@ -215,7 +217,7 @@
   </div>
 
   <div id="viewF" class="hide" role="tabpanel" aria-labelledby="tabF">
-    <div id="msgF" class="msg hide" role="status" aria-live="polite"></div>
+    <div id="msgF" class="msg hide"></div>
     <div class="card">
       <div class="row"><label for="pdf">Adicionar fatura (PDF): <input type="file" id="pdf" accept=".pdf"></label></div>
       <p class="sub" style="margin:8px 0 0">O PDF é lido no seu browser. Só os números ficam guardados (nunca o nome, a morada, o NIF nem o IBAN).</p>
@@ -228,13 +230,13 @@
         <label for="f_fim">Fim do período<input type="date" id="f_fim"></label>
         <label for="f_nf">Nº da fatura (opcional)<input type="text" id="f_nf"></label>
         <label for="f_kwh">Energia (kWh)<input type="number" step="0.1" id="f_kwh"></label>
-        <label for="f_en">Energia s/IVA (€)<input type="number" step="0.01" id="f_en"></label>
-        <label for="f_pot">Potência s/IVA (€)<input type="number" step="0.01" id="f_pot"></label>
-        <label for="f_tax">Taxas e contribuições s/IVA (€)<input type="number" step="0.01" id="f_tax"></label>
-        <label for="f_iva">IVA (€)<input type="number" step="0.01" id="f_iva"></label>
-        <label for="f_total">Total a pagar (€)<input type="number" step="0.01" id="f_total"></label>
+        <label for="f_en">Energia s/IVA (€)<input type="number" step="0.01" id="f_en" aria-describedby="f_chk"></label>
+        <label for="f_pot">Potência s/IVA (€)<input type="number" step="0.01" id="f_pot" aria-describedby="f_chk"></label>
+        <label for="f_tax">Taxas e contribuições s/IVA (€)<input type="number" step="0.01" id="f_tax" aria-describedby="f_chk"></label>
+        <label for="f_iva">IVA (€)<input type="number" step="0.01" id="f_iva" aria-describedby="f_chk"></label>
+        <label for="f_total">Total a pagar (€)<input type="number" step="0.01" id="f_total" aria-describedby="f_chk"></label>
       </div>
-      <p class="sub" id="f_chk" style="margin:0 0 12px"></p>
+      <p class="sub" id="f_chk" role="status" aria-live="polite" style="margin:0 0 12px"></p>
       <div class="row">
         <button id="fSave" type="button" class="primary">Guardar fatura</button>
         <button id="fCancel" type="button">Cancelar</button>
@@ -382,7 +384,7 @@ async function checkStatus() {
   }
 }
 
-function showMsg(t, ok, id = 'msg') { const el = $(id); el.setAttribute('role', ok ? 'status' : 'alert'); el.setAttribute('aria-live', ok ? 'polite' : 'assertive'); el.textContent = t; el.classList.toggle('hide', !t); el.classList.toggle('ok', !!ok); }
+function showMsg(t, ok, id = 'msg') { const el = $(id); el.textContent = t; el.classList.toggle('hide', !t); el.classList.toggle('ok', !!ok); const live = $(ok ? 'livePolite' : 'liveAssertive'); if (live) { live.textContent = ''; requestAnimationFrame(() => { live.textContent = t; }); } }
 
 async function api(path, opts = {}) {
   const r = await fetch(path, { ...opts, headers: { 'Content-Type': 'application/json', 'x-dash-request': '1' } });
@@ -467,19 +469,17 @@ async function getFox(ym) {
 }
 const foxSeries = (days, fox, key) => fox && fox[key] ? days.map(d => fox[key][+d.d.slice(8) - 1] ?? 0) : null;
 
-function chartSummary(c) { try { const d = c.data.datasets[0]; const vals = (d.data || []).filter(v => typeof v === 'number'); if (!vals.length) return ''; return `Resumo: ${d.label || 'série'}, ${vals.length} pontos, mínimo ${Math.min(...vals).toFixed(2)}, máximo ${Math.max(...vals).toFixed(2)}.`; } catch { return ''; } }
-function summarizeCanvas(id, chart) { const el = $('sum-' + id); if (el) el.textContent = chartSummary(chart); }
-function pushChart(id, chart) { charts.push(chart); summarizeCanvas(id, chart); }
-function destroyCharts() { charts.forEach(c => c.destroy()); charts = []; }
-const opt = { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true, title: { display: true, text: 'kWh' } } } };
-const kpis = list => $('kpis').innerHTML = list.map(([v, l, hint]) => `<div class="kpi"><b>${v}</b><span>${l}</span>${hint ? `<small>${hint}</small>` : ''}</div>`).join('');
-const HINT = {
-  prod: 'Energia gerada pelos painéis (medida pela Fox).',
-  casa: 'Tudo o que a casa gastou: produção + comprado à rede − injetado.',
-  auto: 'Parte da produção usada em casa. O resto foi injetado na rede.',
-  self: 'Parte do consumo coberta pelos painéis. O resto veio da rede.',
-  pico: 'Maior consumo vindo da rede num intervalo de 15 minutos.',
-};
+function chartSummary(c) { try {
+  const labels = c.data.labels || [];
+  const unit = c.options && c.options.scales && c.options.scales.y && c.options.scales.y.title && c.options.scales.y.title.text;
+  const period = labels.length ? `Período ${labels[0]} a ${labels[labels.length - 1]}. ` : '';
+  const series = c.data.datasets.map(d => {
+    const data = d.data || []; const vals = data.filter(v => typeof v === 'number' && isFinite(v));
+    const gaps = data.length - vals.length;
+    return vals.length ? `${d.label || 'série'}: ${vals.length}/${data.length} pontos${gaps ? ` (${gaps} lacunas)` : ''}, mínimo ${Math.min(...vals).toFixed(2)}, máximo ${Math.max(...vals).toFixed(2)}` : `${d.label || 'série'}: sem dados`;
+  }).join('; ');
+  return `Resumo${unit ? ' (' + unit + ')' : ''}: ${period}${series}.`;
+} catch { return ''; } };
 
 async function render() {
   const v = $('sel').value; if (!v) return;
@@ -669,8 +669,10 @@ const FIELDS = ['ini', 'fim', 'nf', 'kwh', 'en', 'pot', 'tax', 'iva', 'total'];
 function checkForm() {
   const v = k => parseFloat($('f_' + k).value);
   const soma = v('en') + v('pot') + v('tax') + v('iva');
+  const divergente = isFinite(soma) && isFinite(v('total')) && Math.abs(soma - v('total')) > 0.01;
+  for (const k of ['en', 'pot', 'tax', 'iva', 'total']) $('f_' + k).setAttribute('aria-invalid', String(divergente));
   $('f_chk').textContent = isFinite(soma) && isFinite(v('total'))
-    ? (Math.abs(soma - v('total')) <= 0.01 ? '✓ As parcelas somam o total (tolerância 0,01 €).' : `⚠ As parcelas somam ${fmtE(soma)} e o total é ${fmtE(v('total'))}. Confirme os valores.`) : '';
+    ? (divergente ? `⚠ As parcelas somam ${fmtE(soma)} e o total é ${fmtE(v('total'))}. Confirme os valores.` : '✓ As parcelas somam o total (tolerância 0,01 €).') : '';
 }
 FIELDS.forEach(k => $('f_' + k).addEventListener('input', checkForm));
 $('fCancel').addEventListener('click', () => { $('fForm').classList.add('hide'); $('pdf').value = ''; });

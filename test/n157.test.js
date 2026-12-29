@@ -11,7 +11,7 @@ test('tabs aria/teclado', () => {
 });
 test('live por severidade, foco, reduced-motion', () => {
   assert.match(html, /aria-live="polite"/);
-  assert.match(html, /ok \? 'polite' : 'assertive'/);
+  assert.match(html, /livePolite.*liveAssertive|ok \? 'livePolite' : 'liveAssertive'/);
   assert.match(html, /:focus-visible/);
   assert.match(html, /prefers-reduced-motion: reduce\) \{ \*, \*::before/);
 });
@@ -20,4 +20,18 @@ test('canvas resumo, tabelas scope, labels for', () => {
   assert.equal((html.match(/chart-summary/g) || []).length, 7);
   assert.match(html, /chartSummary/); assert.match(html, /scope="col"/);
   assert.match(html, /<label for="f_ini">/); assert.match(html, /<label for="pw">/);
+});
+
+test('resumos todas séries, nomes acessíveis, erro fatura, live separadas', () => {
+  assert.match(html, /c\.data\.datasets\.map/);
+  assert.match(html, /lacunas/); assert.match(html, /Período/);
+  for (const id of ['cq1', 'cw1']) assert.match(html, new RegExp('sum-' + id));
+  assert.match(html, /aria-label="Dia anterior"/); assert.match(html, /aria-label="Dia seguinte"/);
+  assert.match(html, /<label class="sr-only" for="sDay">/);
+  assert.match(html, /<label class="sr-only" for="sMonth">/);
+  assert.match(html, /<label class="sr-only" for="sYear">/);
+  assert.match(html, /aria-describedby="f_chk"/); assert.match(html, /aria-invalid/);
+  assert.match(html, /id="livePolite"[^>]*aria-live="polite"/);
+  assert.match(html, /id="liveAssertive"[^>]*aria-live="assertive"/);
+  assert.doesNotMatch(html, /setAttribute\('aria-live'/);
 });
