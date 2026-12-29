@@ -2,7 +2,7 @@
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob: https://cdnjs.cloudflare.com https://cdn.sheetjs.com 'sha256-wYTRxuJTGpIlofdBimtNCSk0sWacn/K85F8SNPwACdU='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://cdnjs.cloudflare.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob: https://cdnjs.cloudflare.com https://cdn.sheetjs.com 'sha256-JJtROemvD4J33aMK2dJLycVyjmESZ/J5fAEjKSv8vME='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://cdnjs.cloudflare.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
@@ -73,8 +73,9 @@
   .fl { fill:none; stroke-linecap:round; stroke-dasharray:10 9; animation:fl var(--d,1.4s) linear infinite; }
   .fl.off { stroke:#bdbdbd; stroke-width:3; stroke-dasharray:3 9; animation:none; }
   @keyframes fl { to { stroke-dashoffset:-19; } }
-  @media (prefers-reduced-motion: reduce) { .fl { animation:none; } }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation:none !important; transition:none !important; scroll-behavior:auto !important; } }
   .hide { display:none; }
+  .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
 </style>
 </head>
 <body>
@@ -87,19 +88,20 @@
     <button id="btnSet" type="button">⚙ Definições</button>
   </div>
 
-  <div class="tabs">
-    <button id="tabP" type="button" class="tab on">Painel</button>
-    <button id="tabS" type="button" class="tab">Solar</button>
-    <button id="tabQ" type="button" class="tab">Poupança</button>
-    <button id="tabW" type="button" class="tab">Potência</button>
-    <button id="tabF" type="button" class="tab">Faturas</button>
+  <div id="livePolite" class="sr-only" role="status" aria-live="polite"></div><div id="liveAssertive" class="sr-only" role="alert" aria-live="assertive"></div>
+  <div class="tabs" role="tablist" aria-label="Secções">
+    <button id="tabP" type="button" class="tab on" role="tab" aria-selected="true" aria-controls="viewP" tabindex="0">Painel</button>
+    <button id="tabS" type="button" class="tab" role="tab" aria-selected="false" aria-controls="viewS" tabindex="-1">Solar</button>
+    <button id="tabQ" type="button" class="tab" role="tab" aria-selected="false" aria-controls="viewQ" tabindex="-1">Poupança</button>
+    <button id="tabW" type="button" class="tab" role="tab" aria-selected="false" aria-controls="viewW" tabindex="-1">Potência</button>
+    <button id="tabF" type="button" class="tab" role="tab" aria-selected="false" aria-controls="viewF" tabindex="-1">Faturas</button>
   </div>
 
-  <div id="viewP">
+  <div id="viewP" role="tabpanel" aria-labelledby="tabP">
   <div class="card">
     <div class="row">
-      <label>Adicionar Excel(s) da E-Redes: <input type="file" id="file" accept=".xlsx" multiple></label>
-      <label>Ver: <select id="sel"></select></label>
+      <label for="file">Adicionar Excel(s) da E-Redes: <input type="file" id="file" accept=".xlsx" multiple></label>
+      <label for="sel">Ver: <select id="sel"></select></label>
     </div>
   </div>
 
@@ -109,13 +111,13 @@
     <h2 id="title"></h2>
     <div class="meter" id="meter"></div>
     <div class="grid" id="kpis"></div>
-    <div class="card"><h2 id="t1"></h2><div class="chart"><canvas id="c1"></canvas></div></div>
-    <div class="card" id="hourCard"><h2>Perfil médio por hora do dia (kWh, rede)</h2><div class="chart"><canvas id="c2"></canvas></div></div>
+    <div class="card"><h2 id="t1"></h2><div class="chart"><canvas id="c1" role="img" aria-label="Gráfico principal do painel"></canvas><p class="sub chart-summary" id="sum-c1"></p></div></div>
+    <div class="card" id="hourCard"><h2>Perfil médio por hora do dia (kWh, rede)</h2><div class="chart"><canvas id="c2" role="img" aria-label="Gráfico do perfil médio por hora"></canvas><p class="sub chart-summary" id="sum-c2"></p></div></div>
     <div class="card" id="table"></div>
   </div>
   </div>
 
-  <div id="viewS" class="hide">
+  <div id="viewS" class="hide" role="tabpanel" aria-labelledby="tabS">
     <div id="msgS" class="msg hide"></div>
     <div class="row" style="margin-bottom:12px"><span class="sub" style="margin:0">Dados da Fox (API)</span><button id="sRefresh" type="button">Atualizar</button></div>
     <div class="nowrow" id="nowRow"></div>
@@ -146,26 +148,26 @@
     <div class="card">
       <div class="row" style="margin-bottom:8px">
         <h2 style="margin:0">Curva do dia</h2>
-        <button id="dPrev" type="button">‹</button><input type="date" id="sDay"><button id="dNext" type="button">›</button>
+        <button id="dPrev" type="button" aria-label="Dia anterior">‹</button><label class="sr-only" for="sDay">Dia</label><input type="date" id="sDay"><button id="dNext" type="button" aria-label="Dia seguinte">›</button>
       </div>
       <p class="sub" id="sDaySum" style="margin:0 0 8px"></p>
-      <div class="chart"><canvas id="cs1"></canvas></div>
+      <div class="chart"><canvas id="cs1" role="img" aria-label="Gráfico solar do dia"></canvas><p class="sub chart-summary" id="sum-cs1"></p></div>
     </div>
 
     <div class="card">
-      <div class="row" style="margin-bottom:8px"><h2 style="margin:0">Produção diária</h2><input type="month" id="sMonth"></div>
+      <div class="row" style="margin-bottom:8px"><h2 style="margin:0">Produção diária</h2><label class="sr-only" for="sMonth">Mês</label><input type="month" id="sMonth"></div>
       <p class="sub" id="sMonthSum" style="margin:0 0 8px"></p>
-      <div class="chart"><canvas id="cs2"></canvas></div>
+      <div class="chart"><canvas id="cs2" role="img" aria-label="Gráfico solar mensal"></canvas><p class="sub chart-summary" id="sum-cs2"></p></div>
     </div>
 
     <div class="card">
-      <div class="row" style="margin-bottom:8px"><h2 style="margin:0">Produção mensal</h2><select id="sYear"></select></div>
+      <div class="row" style="margin-bottom:8px"><h2 style="margin:0">Produção mensal</h2><label class="sr-only" for="sYear">Ano</label><select id="sYear"></select></div>
       <p class="sub" id="sYearSum" style="margin:0 0 8px"></p>
-      <div class="chart"><canvas id="cs3"></canvas></div>
+      <div class="chart"><canvas id="cs3" role="img" aria-label="Gráfico solar anual"></canvas><p class="sub chart-summary" id="sum-cs3"></p></div>
     </div>
   </div>
 
-  <div id="viewQ" class="hide">
+  <div id="viewQ" class="hide" role="tabpanel" aria-labelledby="tabQ">
     <div id="msgQ" class="msg hide"></div>
     <div class="row" style="margin-bottom:12px"><span class="sub" style="margin:0">Quanto os painéis pouparam na fatura (só o autoconsumo conta)</span><button id="qRefresh" type="button">Atualizar</button></div>
     <div class="bigrow">
@@ -174,29 +176,29 @@
     </div>
     <div class="card">
       <h2>Retorno do investimento</h2>
-      <div class="row"><label>Investimento nos painéis (€): <input type="number" id="qInv" min="0" step="50" style="width:140px"></label></div>
+      <div class="row"><label for="qInv">Investimento nos painéis (€): <input type="number" id="qInv" min="0" step="50" style="width:140px"></label></div>
       <p class="sub" id="qRoi" style="margin:10px 0 0"></p>
     </div>
     <div class="card">
       <h2>Venda do excedente</h2>
-      <div class="row"><label>Adicionar fatura de venda (PDF): <input type="file" id="xPdf" accept=".pdf"></label></div>
+      <div class="row"><label for="xPdf">Adicionar fatura de venda (PDF): <input type="file" id="xPdf" accept=".pdf"></label></div>
       <div id="xPrev" class="hide" style="margin-top:12px"></div>
       <div class="scroll" id="xTable" style="margin-top:12px"></div>
       <div id="xDeleted" style="margin-top:12px"></div>
       <p class="sub" id="xNote" style="margin:10px 0 0"></p>
     </div>
-    <div class="card"><h2>Fatura real vs sem painéis (meses completos)</h2><div class="chart"><canvas id="cq1"></canvas></div></div>
+    <div class="card"><h2>Fatura real vs sem painéis (meses completos)</h2><div class="chart"><canvas id="cq1" role="img" aria-label="Gráfico fatura real versus sem painéis"></canvas><p class="sub chart-summary" id="sum-cq1"></p></div></div>
     <div class="card"><h2>Por fatura</h2><div class="scroll" id="qTable"></div><p class="sub" id="qNote" style="margin:10px 0 0"></p></div>
   </div>
 
-  <div id="viewW" class="hide">
+  <div id="viewW" class="hide" role="tabpanel" aria-labelledby="tabW">
     <div id="msgW" class="msg hide"></div>
     <div class="row" style="margin-bottom:12px">
-      <label>Potência contratada: <select id="wPow"></select></label>
+      <label for="wPow">Potência contratada: <select id="wPow"></select></label>
       <span class="sub" style="margin:0">Leituras de 15 min da E-Redes (energia comprada à rede)</span>
     </div>
     <div class="grid" id="wKpis"></div>
-    <div class="card"><h2>Pico por dia (kW)</h2><div class="chart"><canvas id="cw1"></canvas></div></div>
+    <div class="card"><h2>Pico por dia (kW)</h2><div class="chart"><canvas id="cw1" role="img" aria-label="Gráfico do pico de potência por dia"></canvas><p class="sub chart-summary" id="sum-cw1"></p></div></div>
     <div class="card">
       <h2>Quanto da potência usa</h2>
       <div class="scroll" id="wTable"></div>
@@ -206,35 +208,35 @@
     <div class="card">
       <h2>Poupar baixando a potência (estimativa)</h2>
       <div class="row">
-        <label>Potência alternativa: <select id="wAlt"></select></label>
-        <label>Preço atual (€/dia, sem IVA): <input type="number" id="wPNow" step="0.001" min="0" style="width:110px"></label>
-        <label>Preço alternativo (€/dia, sem IVA): <input type="number" id="wPAlt" step="0.001" min="0" style="width:110px"></label>
+        <label for="wAlt">Potência alternativa: <select id="wAlt"></select></label>
+        <label for="wPNow">Preço atual (€/dia, sem IVA): <input type="number" id="wPNow" step="0.001" min="0" style="width:110px"></label>
+        <label for="wPAlt">Preço alternativo (€/dia, sem IVA): <input type="number" id="wPAlt" step="0.001" min="0" style="width:110px"></label>
       </div>
       <p class="sub" id="wSave" style="margin:10px 0 0"></p>
     </div>
   </div>
 
-  <div id="viewF" class="hide">
+  <div id="viewF" class="hide" role="tabpanel" aria-labelledby="tabF">
     <div id="msgF" class="msg hide"></div>
     <div class="card">
-      <div class="row"><label>Adicionar fatura (PDF): <input type="file" id="pdf" accept=".pdf"></label></div>
+      <div class="row"><label for="pdf">Adicionar fatura (PDF): <input type="file" id="pdf" accept=".pdf"></label></div>
       <p class="sub" style="margin:8px 0 0">O PDF é lido no seu browser. Só os números ficam guardados (nunca o nome, a morada, o NIF nem o IBAN).</p>
     </div>
 
     <div class="card hide" id="fForm">
       <h2>Confirme os valores lidos da fatura</h2>
       <div class="fgrid">
-        <label>Início do período<input type="date" id="f_ini"></label>
-        <label>Fim do período<input type="date" id="f_fim"></label>
-        <label>Nº da fatura (opcional)<input type="text" id="f_nf"></label>
-        <label>Energia (kWh)<input type="number" step="0.1" id="f_kwh"></label>
-        <label>Energia s/IVA (€)<input type="number" step="0.01" id="f_en"></label>
-        <label>Potência s/IVA (€)<input type="number" step="0.01" id="f_pot"></label>
-        <label>Taxas e contribuições s/IVA (€)<input type="number" step="0.01" id="f_tax"></label>
-        <label>IVA (€)<input type="number" step="0.01" id="f_iva"></label>
-        <label>Total a pagar (€)<input type="number" step="0.01" id="f_total"></label>
+        <label for="f_ini">Início do período<input type="date" id="f_ini"></label>
+        <label for="f_fim">Fim do período<input type="date" id="f_fim"></label>
+        <label for="f_nf">Nº da fatura (opcional)<input type="text" id="f_nf"></label>
+        <label for="f_kwh">Energia (kWh)<input type="number" step="0.1" id="f_kwh"></label>
+        <label for="f_en">Energia s/IVA (€)<input type="number" step="0.01" id="f_en" aria-describedby="f_chk"></label>
+        <label for="f_pot">Potência s/IVA (€)<input type="number" step="0.01" id="f_pot" aria-describedby="f_chk"></label>
+        <label for="f_tax">Taxas e contribuições s/IVA (€)<input type="number" step="0.01" id="f_tax" aria-describedby="f_chk"></label>
+        <label for="f_iva">IVA (€)<input type="number" step="0.01" id="f_iva" aria-describedby="f_chk"></label>
+        <label for="f_total">Total a pagar (€)<input type="number" step="0.01" id="f_total" aria-describedby="f_chk"></label>
       </div>
-      <p class="sub" id="f_chk" style="margin:0 0 12px"></p>
+      <p class="sub" id="f_chk" role="status" aria-live="polite" style="margin:0 0 12px"></p>
       <div class="row">
         <button id="fSave" type="button" class="primary">Guardar fatura</button>
         <button id="fCancel" type="button">Cancelar</button>
@@ -252,7 +254,7 @@
     <div class="card">
       <div class="row" style="margin-bottom:12px">
         <h2 style="margin:0">Valor mensal</h2>
-        <label>Divisão da fatura pelos meses:
+        <label for="split">Divisão da fatura pelos meses:
           <select id="split">
             <option value="consumo">Por consumo diário (recomendado)</option>
             <option value="meio">A meio (igual por dia)</option>
@@ -268,9 +270,9 @@
 
 <dialog id="dlg">
   <h2>Definições</h2>
-  <label>Palavra-passe do painel<br><input type="password" id="pw" autocomplete="current-password" style="width:100%;margin-top:6px"></label>
+  <label for="pw">Palavra-passe do painel<br><input type="password" id="pw" autocomplete="current-password" style="width:100%;margin-top:6px"></label>
   <p class="sub" style="margin:8px 0">Só é necessária se definiu <code>DASH_PASSWORD</code> na Vercel. Protege os dados e os uploads.</p>
-  <label><input type="checkbox" id="rem"> Lembrar neste dispositivo</label>
+  <label for="rem"><input type="checkbox" id="rem"> Lembrar neste dispositivo</label>
   <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--bd)">
     <b style="font-size:14px">Instalar como aplicação</b>
     <p class="sub" id="pwaHint" style="margin:6px 0">No telemóvel: menu do browser → «Adicionar ao ecrã principal» (no iPhone: Partilhar → «Adicionar ao ecrã principal»).</p>
@@ -382,7 +384,7 @@ async function checkStatus() {
   }
 }
 
-function showMsg(t, ok, id = 'msg') { const el = $(id); el.textContent = t; el.classList.toggle('hide', !t); el.classList.toggle('ok', !!ok); }
+function showMsg(t, ok, id = 'msg') { const el = $(id); el.textContent = t; el.classList.toggle('hide', !t); el.classList.toggle('ok', !!ok); const live = $(ok ? 'livePolite' : 'liveAssertive'); if (live) { live.textContent = ''; requestAnimationFrame(() => { live.textContent = t; }); } }
 
 async function api(path, opts = {}) {
   const r = await fetch(path, { ...opts, headers: { 'Content-Type': 'application/json', 'x-dash-request': '1' } });
@@ -467,6 +469,19 @@ async function getFox(ym) {
 }
 const foxSeries = (days, fox, key) => fox && fox[key] ? days.map(d => fox[key][+d.d.slice(8) - 1] ?? 0) : null;
 
+function chartSummary(c) { try {
+  const labels = c.data.labels || [];
+  const unit = c.options && c.options.scales && c.options.scales.y && c.options.scales.y.title && c.options.scales.y.title.text;
+  const period = labels.length ? `Período ${labels[0]} a ${labels[labels.length - 1]}. ` : '';
+  const series = c.data.datasets.map(d => {
+    const data = d.data || []; const vals = data.filter(v => typeof v === 'number' && isFinite(v));
+    const gaps = data.length - vals.length;
+    return vals.length ? `${d.label || 'série'}: ${vals.length}/${data.length} pontos${gaps ? ` (${gaps} lacunas)` : ''}, mínimo ${Math.min(...vals).toFixed(2)}, máximo ${Math.max(...vals).toFixed(2)}` : `${d.label || 'série'}: sem dados`;
+  }).join('; ');
+  return `Resumo${unit ? ' (' + unit + ')' : ''}: ${period}${series}.`;
+} catch { return ''; } };
+function summarizeCanvas(id, chart) { const el = $('sum-' + id); if (el) el.textContent = chartSummary(chart); }
+function pushChart(id, chart) { charts.push(chart); summarizeCanvas(id, chart); }
 function destroyCharts() { charts.forEach(c => c.destroy()); charts = []; }
 const opt = { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true, title: { display: true, text: 'kWh' } } } };
 const kpis = list => $('kpis').innerHTML = list.map(([v, l, hint]) => `<div class="kpi"><b>${v}</b><span>${l}</span>${hint ? `<small>${hint}</small>` : ''}</div>`).join('');
@@ -514,18 +529,18 @@ async function renderMonth(ym) {
               { label: 'Injetado', data: inj, backgroundColor: css('--inj'), type: 'bar' }];
   if (gen) ds.push({ label: 'Produção', data: gen, borderColor: css('--prod'), type: 'line', tension: .25, pointRadius: 2 },
                    { label: 'Consumo da casa', data: house, borderColor: css('--house'), type: 'line', tension: .25, pointRadius: 2 });
-  charts.push(new Chart($('c1'), { data: { labels: days.map(d => d.d.slice(8)), datasets: ds }, options: opt }));
+  pushChart('c1', new Chart($('c1'), { data: { labels: days.map(d => d.d.slice(8)), datasets: ds }, options: opt }));
 
   $('hourCard').classList.remove('hide');
   const n = days.length;
-  charts.push(new Chart($('c2'), { type: 'bar', options: opt, data: { labels: [...Array(24).keys()].map(h => h + 'h'), datasets: [
+  pushChart('c2', new Chart($('c2'), { type: 'bar', options: opt, data: { labels: [...Array(24).keys()].map(h => h + 'h'), datasets: [
     { label: 'Consumo da rede', data: [...Array(24).keys()].map(h => sum(days.map(d => d.h[h])) / n), backgroundColor: css('--grid') },
     { label: 'Injeção', data: [...Array(24).keys()].map(h => sum(days.map(d => d.j[h])) / n), backgroundColor: css('--inj') } ] } }));
 
   const fG = foxSeries(days, fox, 'gridConsumption'), fI = foxSeries(days, fox, 'feedin');
   const foxSemMedidor = fG && fI && gen && sum(fG) < 0.05 && sum(fI) < 0.05 && sum(gen) > 1;
   $('table').innerHTML = foxSemMedidor ? `<h2>Conferência E-Redes vs Fox</h2><p class="sub" style="margin:0">A Fox devolveu 0 para a compra à rede e para a injeção: o inversor não tem medidor (ou não está configurado), por isso só mede a produção. A rede e a injeção vêm da E-Redes, e o consumo da casa é calculado com elas. Não há conferência possível.</p>` : fG && fI ? `<h2>Conferência E-Redes vs Fox</h2><table>
-    <tr><th></th><th>E-Redes</th><th>Fox</th><th>Diferença</th></tr>
+    <tr><th scope="col"></th><th scope="col">E-Redes</th><th scope="col">Fox</th><th scope="col">Diferença</th></tr>
     <tr><td>Comprado à rede</td><td>${fmt(sum(grid))}</td><td>${fmt(sum(fG))}</td><td>${fmt(sum(fG) - sum(grid))}</td></tr>
     <tr><td>Injetado</td><td>${fmt(sum(inj))}</td><td>${fmt(sum(fI))}</td><td>${fmt(sum(fI) - sum(inj))}</td></tr></table>
     <p class="sub">kWh, só dos dias com dados da E-Redes. Pequenas diferenças são normais (contador da rede vs medição do inversor).</p>` : '';
@@ -560,10 +575,10 @@ async function renderYear(y) {
               { label: 'Injetado', data: rows.map(r => r.inj), backgroundColor: css('--inj'), type: 'bar' }];
   if (hasFox) ds.push({ label: 'Produção', data: rows.map(r => r.gen), borderColor: css('--prod'), type: 'line', tension: .25 },
                       { label: 'Consumo da casa', data: rows.map(r => r.house), borderColor: css('--house'), type: 'line', tension: .25 });
-  charts.push(new Chart($('c1'), { data: { labels: rows.map(r => MESES[+r.ym.slice(5) - 1].slice(0, 3)), datasets: ds }, options: opt }));
+  pushChart('c1', new Chart($('c1'), { data: { labels: rows.map(r => MESES[+r.ym.slice(5) - 1].slice(0, 3)), datasets: ds }, options: opt }));
   $('hourCard').classList.add('hide');
 
-  $('table').innerHTML = `<h2>Resumo mensal (kWh)</h2><table><tr><th>Mês</th><th>Dias</th><th>Rede</th><th>Injetado</th><th>Produção</th><th>Consumo casa</th></tr>` +
+  $('table').innerHTML = `<h2>Resumo mensal (kWh)</h2><table><tr><th scope="col">Mês</th><th scope="col">Dias</th><th scope="col">Rede</th><th scope="col">Injetado</th><th scope="col">Produção</th><th scope="col">Consumo casa</th></tr>` +
     rows.map(r => `<tr><td>${MESES[+r.ym.slice(5) - 1]}</td><td>${r.n}/${r.nDays}</td><td>${fmt(r.grid, 0)}</td><td>${fmt(r.inj, 0)}</td><td>${r.gen != null ? fmt(r.gen, 0) : '–'}</td><td>${r.house != null ? fmt(r.house, 0) : '–'}</td></tr>`).join('') + '</table>';
 }
 
@@ -574,7 +589,7 @@ let FATMAN = [];
 const fmtE = n => fmt(n, 2) + ' €';
 const fmtD = d => d.split('-').reverse().join('/');
 function tab(v) {
-  for (const k of ['P', 'S', 'Q', 'W', 'F']) { $('view' + k).classList.toggle('hide', v !== k); $('tab' + k).classList.toggle('on', v === k); }
+  for (const k of ['P', 'S', 'Q', 'W', 'F']) { $('view' + k).classList.toggle('hide', v !== k); const t = $('tab' + k); t.classList.toggle('on', v === k); t.setAttribute('aria-selected', String(v === k)); t.tabIndex = v === k ? 0 : -1; }
   if (v === 'F') loadFat();
   if (v === 'S') { if (!solarLoaded) { solarLoaded = true; loadSolar(); } startNow(); } else stopNow();
   if (v === 'Q') loadSav();
@@ -585,6 +600,15 @@ $('tabS').addEventListener('click', () => tab('S'));
 $('tabQ').addEventListener('click', () => tab('Q'));
 $('tabW').addEventListener('click', () => tab('W'));
 $('tabF').addEventListener('click', () => tab('F'));
+document.querySelector('[role="tablist"]').addEventListener('keydown', e => {
+  const keys = ['P', 'S', 'Q', 'W', 'F']; const cur = keys.findIndex(k => $('tab' + k).getAttribute('aria-selected') === 'true');
+  let next = null;
+  if (e.key === 'ArrowRight') next = keys[(cur + 1) % keys.length];
+  else if (e.key === 'ArrowLeft') next = keys[(cur + keys.length - 1) % keys.length];
+  else if (e.key === 'Home') next = keys[0];
+  else if (e.key === 'End') next = keys[keys.length - 1];
+  if (next) { e.preventDefault(); tab(next); $('tab' + next).focus(); }
+});
 $('split').addEventListener('change', renderFat);
 
 async function loadFat() {
@@ -599,7 +623,7 @@ async function loadFat() {
 
 function renderFat() {
   FAT.sort((a, b) => a.ini.localeCompare(b.ini));
-  $('fatTable').innerHTML = FAT.length ? `<table><tr><th>Período</th><th>Nº</th><th class="n">kWh</th><th class="n">Energia</th><th class="n">Potência</th><th class="n">Taxas</th><th class="n">IVA</th><th class="n">Total</th><th></th></tr>` +
+  $('fatTable').innerHTML = FAT.length ? `<table><tr><th scope="col">Período</th><th scope="col">Nº</th><th scope="col" class="n">kWh</th><th scope="col" class="n">Energia</th><th scope="col" class="n">Potência</th><th scope="col" class="n">Taxas</th><th scope="col" class="n">IVA</th><th scope="col" class="n">Total</th><th scope="col"></th></tr>` +
     FAT.map(f => `<tr><td>${fmtD(f.ini)} a ${fmtD(f.fim)}</td><td>${esc(f.nf || '')}</td><td class="n">${fmt(f.kwh, 0)}</td><td class="n">${fmtE(f.en)}</td><td class="n">${fmtE(f.pot)}</td><td class="n">${fmtE(f.tax)}</td><td class="n">${fmtE(f.iva)}</td><td class="n"><b>${fmtE(f.total)}</b></td><td><button type="button" data-ini="${esc(f.ini)}">Apagar</button></td></tr>`).join('') + '</table>'
     : '<p class="sub">Ainda não há faturas. Adicione um PDF acima.</p>';
 
@@ -624,7 +648,7 @@ function renderFat() {
   const label = m => `${MESES[+m.month.slice(5) - 1]} ${m.month.slice(0, 4)}`;
   const modo = { consumo: 'por consumo', parcial: 'por consumo (parcial)', meio: 'a meio' };
   const T = k => months.reduce((a, m) => a + m[k], 0);
-  $('monTable').innerHTML = months.length ? `<table><tr><th>Mês</th><th class="n">kWh</th><th class="n">Energia</th><th class="n">Potência</th><th class="n">Taxas</th><th class="n">IVA</th><th class="n">Total</th><th class="n">€/kWh</th><th>Divisão</th></tr>` +
+  $('monTable').innerHTML = months.length ? `<table><tr><th scope="col">Mês</th><th scope="col" class="n">kWh</th><th scope="col" class="n">Energia</th><th scope="col" class="n">Potência</th><th scope="col" class="n">Taxas</th><th scope="col" class="n">IVA</th><th scope="col" class="n">Total</th><th scope="col" class="n">€/kWh</th><th scope="col">Divisão</th></tr>` +
     months.map(m => `<tr><td>${label(m)}</td><td class="n">${fmt(m.kwh, 0)}</td><td class="n">${fmtE(m.en)}</td><td class="n">${fmtE(m.pot)}</td><td class="n">${fmtE(m.tax)}</td><td class="n">${fmtE(m.iva)}</td><td class="n"><b>${fmtE(m.total)}</b></td><td class="n">${m.kwh > 0 ? fmt(m.total / m.kwh, 3) : '–'}</td><td>${modo[m.mode]}</td></tr>`).join('') +
     `<tr><td><b>Total (${months.length} meses)</b></td><td class="n"><b>${fmt(T('kwh'), 0)}</b></td><td class="n"><b>${fmtE(T('en'))}</b></td><td class="n"><b>${fmtE(T('pot'))}</b></td><td class="n"><b>${fmtE(T('tax'))}</b></td><td class="n"><b>${fmtE(T('iva'))}</b></td><td class="n"><b>${fmtE(T('total'))}</b></td><td class="n">${T('kwh') > 0 ? fmt(T('total') / T('kwh'), 3) : '–'}</td><td></td></tr></table>`
     : (FAT.length ? '<p class="sub">Ainda não há nenhum mês completo coberto pelas faturas.</p>' : '');
@@ -657,8 +681,10 @@ const FIELDS = ['ini', 'fim', 'nf', 'kwh', 'en', 'pot', 'tax', 'iva', 'total'];
 function checkForm() {
   const v = k => parseFloat($('f_' + k).value);
   const soma = v('en') + v('pot') + v('tax') + v('iva');
+  const divergente = isFinite(soma) && isFinite(v('total')) && Math.abs(soma - v('total')) > 0.01;
+  for (const k of ['en', 'pot', 'tax', 'iva', 'total']) $('f_' + k).setAttribute('aria-invalid', String(divergente));
   $('f_chk').textContent = isFinite(soma) && isFinite(v('total'))
-    ? (Math.abs(soma - v('total')) <= 0.01 ? '✓ As parcelas somam o total (tolerância 0,01 €).' : `⚠ As parcelas somam ${fmtE(soma)} e o total é ${fmtE(v('total'))}. Confirme os valores.`) : '';
+    ? (divergente ? `⚠ As parcelas somam ${fmtE(soma)} e o total é ${fmtE(v('total'))}. Confirme os valores.` : '✓ As parcelas somam o total (tolerância 0,01 €).') : '';
 }
 FIELDS.forEach(k => $('f_' + k).addEventListener('input', checkForm));
 $('fCancel').addEventListener('click', () => { $('fForm').classList.add('hide'); $('pdf').value = ''; });
@@ -701,7 +727,7 @@ function foxGet(url) { // relatórios repetidos reutilizam o mesmo pedido durant
   p.catch(() => fxCache.delete(url));
   return p;
 }
-function setChart(key, canvas, cfg) { if (sc[key]) sc[key].destroy(); sc[key] = new Chart($(canvas), cfg); }
+function setChart(key, canvas, cfg) { if (sc[key]) sc[key].destroy(); sc[key] = new Chart($(canvas), cfg); summarizeCanvas(canvas, sc[key]); }
 const lineOpt = (yTitle) => ({ responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
   scales: { y: { beginAtZero: true, title: { display: true, text: yTitle } }, x: { ticks: { maxTicksLimit: 12 } } }, elements: { point: { radius: 0 } } });
 
@@ -856,7 +882,7 @@ async function loadExc() {
 }
 function renderExc() {
   const tot = sum(EXC.map(x => x.total)), kwh = sum(EXC.map(x => x.kwh));
-  $('xTable').innerHTML = EXC.length ? `<table><tr><th>Fatura</th><th>Emitida</th><th>Período</th><th class="n">kWh</th><th class="n">€/kWh</th><th class="n">Recebido</th><th></th></tr>` +
+  $('xTable').innerHTML = EXC.length ? `<table><tr><th scope="col">Fatura</th><th scope="col">Emitida</th><th scope="col">Período</th><th scope="col" class="n">kWh</th><th scope="col" class="n">€/kWh</th><th scope="col" class="n">Recebido</th><th scope="col"></th></tr>` +
     EXC.map(x => { const i = x.lines.map(l => l.ini).sort()[0], f = x.lines.map(l => l.fim).sort().pop();
       return `<tr><td>${esc(x.nf)}</td><td>${fmtD(x.data)}</td><td>${fmtD(i)} a ${fmtD(f)}</td><td class="n">${fmt(x.kwh, 0)}</td><td class="n">${x.kwh > 0 ? fmt(x.total / x.kwh, 3) : '–'}</td><td class="n"><b>${fmtE(x.total)}</b></td><td><button type="button" data-nf="${esc(x.nf)}">Apagar</button></td></tr>`; }).join('') +
     `<tr><td><b>Total</b></td><td></td><td></td><td class="n"><b>${fmt(kwh, 0)}</b></td><td class="n">${kwh > 0 ? fmt(tot / kwh, 3) : '–'}</td><td class="n"><b>${fmtE(tot)}</b></td><td></td></tr></table>`
@@ -885,7 +911,7 @@ $('xPdf').addEventListener('change', async e => {
     const p = Fatura.parseExcedente(await Fatura.pdfToText(pdfjsLib, new Uint8Array(await file.arrayBuffer())));
     XNEW = p;
     $('xPrev').innerHTML = `<p style="margin:0 0 8px"><b>${esc(p.nf || '(sem número)')}</b> de ${p.data ? fmtD(p.data) : '–'}</p>` +
-      (p.lines.length ? `<div class="scroll"><table><tr><th>Período</th><th class="n">kWh</th><th class="n">€/kWh</th><th class="n">Valor</th></tr>` +
+      (p.lines.length ? `<div class="scroll"><table><tr><th scope="col">Período</th><th scope="col" class="n">kWh</th><th scope="col" class="n">€/kWh</th><th scope="col" class="n">Valor</th></tr>` +
         p.lines.map(l => `<tr><td>${fmtD(l.ini)} a ${fmtD(l.fim)}</td><td class="n">${fmt(l.kwh, 2)}</td><td class="n">${fmt(l.p, 3)}</td><td class="n">${fmtE(l.v)}</td></tr>`).join('') +
         `<tr><td><b>Total</b></td><td class="n"><b>${fmt(p.kwh, 2)}</b></td><td></td><td class="n"><b>${fmtE(p.total)}</b></td></tr></table></div>` : '') +
       (p.avisos.length ? `<p class="sub" style="color:#c1121f">${esc(p.avisos.join(' '))}</p>` : '') +
@@ -986,7 +1012,7 @@ function renderSav() {
     options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true, title: { display: true, text: '€ por mês' } },
       y2: { position: 'right', beginAtZero: true, grid: { drawOnChartArea: false }, title: { display: true, text: 'acumulado €' } } } } });
 
-  $('qTable').innerHTML = `<table><tr><th>Período</th><th class="n">Rede kWh</th><th class="n">Autoconsumo kWh</th><th class="n">Fatura real</th><th class="n">Sem painéis</th><th class="n">Poupança</th><th></th></tr>` +
+  $('qTable').innerHTML = `<table><tr><th scope="col">Período</th><th scope="col" class="n">Rede kWh</th><th scope="col" class="n">Autoconsumo kWh</th><th scope="col" class="n">Fatura real</th><th scope="col" class="n">Sem painéis</th><th scope="col" class="n">Poupança</th><th scope="col"></th></tr>` +
     rows.map(r => `<tr><td>${fmtD(r.ini)} a ${fmtD(r.fim)}</td><td class="n">${fmt(r.kwh, 0)}</td><td class="n">${fmt(r.auto, 0)}</td><td class="n">${fmtE(r.real)}</td><td class="n">${fmtE(r.sem)}</td><td class="n"><b>${fmtE(r.saving)}</b></td><td>${r.missing ? `${r.missing} dias sem dados da Fox` : ''}</td></tr>`).join('') +
     (res.est ? `<tr class="est"><td>${fmtD(res.est.ini)} a ${fmtD(res.est.fim)} (sem fatura)</td><td class="n">${fmt(res.est.kwh, 0)}</td><td class="n">${fmt(res.est.auto, 0)}</td><td class="n">–</td><td class="n">–</td><td class="n">${fmtE(res.est.saving)}</td><td>estimado</td></tr>` : '') + '</table>';
   $('qNote').textContent = 'Autoconsumo = produção da Fox − energia injetada (E-Redes; sem E-Redes, a injeção da Fox). Fatura sem painéis = fatura real + custo da energia que teria vindo da rede (preço por kWh da própria fatura, IVA de 6% até 200 kWh por 30 dias e 23% acima, e IEC). Potência e taxas fixas não mudam. O que a energia injetada rendeu aparece à parte, na venda do excedente.' +
@@ -1060,13 +1086,13 @@ function renderPow() {
     { type: 'bar', label: 'Pico do dia (kW)', data: ALL.map(d => +d.p.toFixed(2)), backgroundColor: css('--grid') }, ...lines ] },
     options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true, title: { display: true, text: 'kW (média de 15 min)' } }, x: { ticks: { maxTicksLimit: 10 } } } } });
 
-  $('wTable').innerHTML = `<table><tr><th>Potência</th><th class="n">Pico / potência</th><th class="n">&gt; 80 %</th><th class="n">&gt; 90 %</th><th class="n">&gt; 100 %</th></tr>` +
+  $('wTable').innerHTML = `<table><tr><th scope="col">Potência</th><th scope="col" class="n">Pico / potência</th><th scope="col" class="n">&gt; 80 %</th><th scope="col" class="n">&gt; 90 %</th><th scope="col" class="n">&gt; 100 %</th></tr>` +
     cands.slice().reverse().map(p => { const a = get(p, 0.8), b = get(p, 0.9), c = get(p, 1);
       return `<tr${p === cur ? ' style="font-weight:600"' : ''}><td>${fmt(p, 2)} kVA${p === cur ? ' (atual)' : ''}</td><td class="n">${fmt(100 * pk / p, 0)} %</td><td class="n">${a.count} (${a.days} d)</td><td class="n">${b.count} (${b.days} d)</td><td class="n">${c.count} (${c.days} d)</td></tr>`; }).join('') + '</table>';
   const first = ALL[0].d, last = ALL[ALL.length - 1].d;
   $('wNote').textContent = `Cada célula mostra o n.º de leituras de 15 min acima do limite (e em quantos dias), entre ${fmtD(first)} e ${fmtD(last)} (${fmt(POW.readings, 0)} leituras). Só conta a energia que vem da rede: o que os painéis fornecem diretamente à casa não passa no contador. Atenção: são médias de 15 min; o contador e o disjuntor reagem à potência instantânea, que pode ser maior. Se o período não incluir todos os meses de maior consumo, o pico real pode ser mais alto.`;
 
-  $('wTop').innerHTML = `<table><tr><th>#</th><th>Data</th><th>Hora</th><th class="n">kW</th><th class="n">% de ${fmt(cur, 2)} kVA</th></tr>` +
+  $('wTop').innerHTML = `<table><tr><th scope="col">#</th><th scope="col">Data</th><th scope="col">Hora</th><th scope="col" class="n">kW</th><th scope="col" class="n">% de ${fmt(cur, 2)} kVA</th></tr>` +
     POW.peaks.map((p, i) => `<tr><td>${i + 1}</td><td>${fmtD(p.date)}</td><td>${p.time}</td><td class="n">${fmt(p.kw, 2)}</td><td class="n">${fmt(100 * p.kw / cur, 0)} %</td></tr>`).join('') + '</table>';
 
   // poupança: opções abaixo da atual e preço atual a partir da última fatura
