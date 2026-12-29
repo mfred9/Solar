@@ -54,6 +54,7 @@ A Vercel acrescenta sozinha as variáveis de ligação (`KV_REST_API_URL` e `KV_
 1. Abra o site, clique em **⚙ Definições**, escreva a palavra-passe e carregue em Guardar (opcionalmente «Lembrar neste dispositivo», que só alarga a sessão — a palavra-passe nunca fica guardada no browser). Se o painel responder «Palavra-passe inválida», as Definições abrem sozinhas.
 2. Em «Adicionar Excel(s)», escolha o ficheiro (ou vários, ou um com vários meses).
 3. Aparece um resumo, por exemplo: `300 dias novos · 0 já existiam · 0 atualizados · 0 mantidos · 1 rejeitado`.
+   Dias com valores inválidos, duplicados ou lacunas são rejeitados e listados com o motivo (nunca convertidos em zeros); o ficheiro tem de trazer as colunas «Data», «Hora», «Consumo medido», «Injeção na rede medida» e «Estado».
 4. Escolha em «Ver» um mês ou o ano completo.
 
 ## Separador «Solar» (só API da Fox)

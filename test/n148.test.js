@@ -88,7 +88,7 @@ test('API upload/fox/solar: impossível e futuro rejeitados sem gravar nem chama
 });
 
 test('parsers: E-Redes sem rolamento; fatura/excedente marcam inválido; daysBetween seguro', () => {
-  const head = ['Data', 'Hora', 'Consumo medido', '', 'Injeção na rede medida', ''];
+  const head = ['Data', 'Hora', 'Consumo medido', 'Estado', 'Injeção na rede medida', 'Estado'];
   assert.throws(() => parseEredes([head, ['2026/02/29', '00:15', 1, 'Real', 0, 'Real']]), /Data\/hora inválida/);
   assert.throws(() => parseEredes([head, ['2026/01/01', '25:15', 1, 'Real', 0, 'Real']]), /Data\/hora inválida/);
   const f = Fatura.parseFatura('Período de faturação: 29 de fevereiro a 31 de março 2026');
