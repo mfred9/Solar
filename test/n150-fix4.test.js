@@ -59,7 +59,7 @@ test('N172 retry: fatura create/update/delete/restore reparam auditoria', async 
   r = await call(fatura, { method: 'POST', body: FAT });
   assert.equal(auditEntries().length, 1); // sem duplicar
 
-  const FAT2 = { ...FAT, total: 25 };
+  const FAT2 = { ...FAT, en: 15, total: 25 }; // N153: update reconciliado
   failAudit = true;
   r = await call(fatura, { method: 'POST', body: FAT2 });
   assert.equal(r.statusCode, 500);

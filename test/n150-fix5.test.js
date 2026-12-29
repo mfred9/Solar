@@ -44,7 +44,7 @@ const EXC = { nf: 'V1', data: '2026-02-01', lines: [{ ini: '2026-01-01', fim: '2
 test('N172 opId: operações distintas sobre o mesmo alvo têm entradas distintas', async () => {
   reset();
   // ciclo update FAT→FAT2→FAT→FAT2: 3 updates distintos, mesmo estado alvo repetido
-  const FAT2 = { ...FAT, total: 25 };
+  const FAT2 = { ...FAT, en: 15, total: 25 }; // N153: update reconciliado
   for (const body of [FAT, FAT2, FAT, FAT2]) {
     const r = await call(fatura, { method: 'POST', body });
     assert.equal(r.statusCode, 200);

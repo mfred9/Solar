@@ -7,6 +7,7 @@ const { putRecord, softDeleteRecord, restoreRecord } = require('../lib/atomic');
 const { auditBegin, auditFinish, auditRepair } = require('../lib/audit');
 
 const { validDate, validPeriod } = require('../lib/dates');
+const { reconcileExcedente } = require('../lib/reconcile');
 const NF = /^[A-Za-z0-9.\/ -]{1,40}$/;
 const num = (v, max) => typeof v === 'number' && isFinite(v) && v >= 0 && v <= max;
 
@@ -69,6 +70,8 @@ async function handle(req, res, r) {
       }
       const lines = b.lines.map(l => ({ ini: l.ini, fim: l.fim, kwh: l.kwh, p: l.p, v: l.v }));
       const rec = { nf: b.nf, data: b.data, lines, kwh: +lines.reduce((s, l) => s + l.kwh, 0).toFixed(2), total: +lines.reduce((s, l) => s + l.v, 0).toFixed(2) };
+      const recon = reconcileExcedente(lines);
+      if (!recon.reconciled) rec.reconciliacao = { divergencia: recon.divergence, tolerancia: recon.tolerance, repetidas: recon.repeated, divergentes: recon.divergent, confirmado: true };
       const existed = await r.get('excedente:' + b.nf);
       const { deletedAt, motivo, ...existedClean } = existed || {};
       if (existed && !deletedAt && JSON.stringify(existed) === JSON.stringify(rec)) {
@@ -130,6 +133,11 @@ function validate(req, res) {
   for (let i = 0; i < b.lines.length; i++) for (let j = i + 1; j < b.lines.length; j++) {
     const a = b.lines[i], c = b.lines[j];
     if (a.ini <= c.fim && a.fim >= c.ini) { res.status(400).json({ error: 'Linhas duplicadas ou sobrepostas na mesma fatura.' }); return false; }
+  }
+  const recon = reconcileExcedente(b.lines);
+  if (!recon.reconciled && b.confirmDivergence !== true) {
+    res.status(409).json({ error: `kWh×preço diverge do valor em ${recon.divergence} € (tolerância ${recon.tolerance} €) ou há linhas repetidas/ambíguas. Confirme para guardar.`, needsConfirmation: true, reconciliacao: recon });
+    return false;
   }
   return true;
 }

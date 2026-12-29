@@ -2,7 +2,7 @@
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob: https://cdnjs.cloudflare.com https://cdn.sheetjs.com 'sha256-C3/chhBQJQNff19h4j77KDBAdlRnLqushgJltnbEogQ='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://cdnjs.cloudflare.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob: https://cdnjs.cloudflare.com https://cdn.sheetjs.com 'sha256-UVdFcyVVaq6Kcq2Lb/xG6VPzoch4j8RZGenuLZYg7H0='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://cdnjs.cloudflare.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
@@ -638,7 +638,7 @@ function checkForm() {
   const v = k => parseFloat($('f_' + k).value);
   const soma = v('en') + v('pot') + v('tax') + v('iva');
   $('f_chk').textContent = isFinite(soma) && isFinite(v('total'))
-    ? (Math.abs(soma - v('total')) < 0.06 ? '✓ As parcelas somam o total.' : `⚠ As parcelas somam ${fmtE(soma)} e o total é ${fmtE(v('total'))}. Confirme os valores.`) : '';
+    ? (Math.abs(soma - v('total')) <= 0.01 ? '✓ As parcelas somam o total (tolerância 0,01 €).' : `⚠ As parcelas somam ${fmtE(soma)} e o total é ${fmtE(v('total'))}. Confirme os valores.`) : '';
 }
 FIELDS.forEach(k => $('f_' + k).addEventListener('input', checkForm));
 $('fCancel').addEventListener('click', () => { $('fForm').classList.add('hide'); $('pdf').value = ''; });
