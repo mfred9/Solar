@@ -2,6 +2,7 @@
 // Chave: fatura:AAAA-MM-DD (início do período) — gravar a mesma fatura outra vez não duplica.
 const db = require('../lib/db');
 const { applyApiHeaders } = require('../lib/headers');
+const { withLock } = require('../lib/lock');
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const { validDate, validPeriod } = require('../lib/dates');
@@ -13,6 +14,14 @@ module.exports = async (req, res) => {
   if (!(await db.authOk(req, res))) return;
   try {
     const r = db.redis();
+    if (req.method !== 'GET') return await withLock(r, 'lock:faturas', () => handle(req, res, r));
+    return await handle(req, res, r);
+  } catch (e) {
+    return res.status(500).json({ error: 'Erro interno. Tente mais tarde.' });
+  }
+};
+
+async function handle(req, res, r) {
     let removedManual = 0;
     const all = async (clean = true) => {
       const ids = await r.zrange('faturas', 0, -1);
@@ -55,7 +64,4 @@ module.exports = async (req, res) => {
       return res.status(200).json({ deleted: true });
     }
     return res.status(405).json({ error: 'Método não suportado.' });
-  } catch (e) {
-    return res.status(500).json({ error: 'Erro interno. Tente mais tarde.' });
-  }
-};
+}

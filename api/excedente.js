@@ -2,6 +2,7 @@
 // Chave: excedente:<nº da fatura> — gravar a mesma fatura outra vez não duplica.
 const db = require('../lib/db');
 const { applyApiHeaders } = require('../lib/headers');
+const { withLock } = require('../lib/lock');
 
 const { validDate, validPeriod } = require('../lib/dates');
 const NF = /^[A-Za-z0-9.\/ -]{1,40}$/;
@@ -12,6 +13,14 @@ module.exports = async (req, res) => {
   if (!(await db.authOk(req, res))) return;
   try {
     const r = db.redis();
+    if (req.method !== 'GET') return await withLock(r, 'lock:excedentes', () => handle(req, res, r));
+    return await handle(req, res, r);
+  } catch (e) {
+    return res.status(500).json({ error: 'Erro interno. Tente mais tarde.' });
+  }
+};
+
+async function handle(req, res, r) {
     const all = async () => {
       const ids = await r.zrange('excedentes', 0, -1);
       const rows = ids.length ? await r.mget(...ids.map(i => 'excedente:' + i)) : [];
@@ -52,7 +61,4 @@ module.exports = async (req, res) => {
       return res.status(200).json({ deleted: true });
     }
     return res.status(405).json({ error: 'Método não suportado.' });
-  } catch (e) {
-    return res.status(500).json({ error: 'Erro interno. Tente mais tarde.' });
-  }
-};
+}

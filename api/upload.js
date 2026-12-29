@@ -3,6 +3,7 @@
 const db = require('../lib/db');
 const { applyApiHeaders } = require('../lib/headers');
 const { validDate, isFuture } = require('../lib/dates');
+const { withLock } = require('../lib/lock');
 
 const OK_LENGTHS = [92, 96, 100]; // 96 intervalos de 15 min; 92/100 nos dias de mudança de hora
 const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
@@ -29,8 +30,21 @@ module.exports = async (req, res) => {
     valid.push({ date: d.date, c: d.c, i: d.i, s: d.s === 'R' ? 'R' : 'E' });
   }
 
+  // Dedupe intra-pedido por chave natural (date): igual colapsa (same),
+  // diferente é conflito explícito e esse dia não é escrito.
+  const byDate = new Map();
+  for (const d of valid) {
+    const prev = byDate.get(d.date);
+    if (!prev) { byDate.set(d.date, d); continue; }
+    if (prev.s === d.s && same(prev.c, d.c) && same(prev.i, d.i)) out.same++;
+    else { prev.conflict = true; out.rejected.push({ date: d.date, reason: 'duplicado diferente no mesmo pedido' }); }
+  }
+  const deduped = [...byDate.values()].filter(d => !d.conflict);
+  valid.length = 0; valid.push(...deduped);
+
   try {
     const r = db.redis();
+    return await withLock(r, 'lock:upload', async () => {
     const existing = valid.length ? await r.mget(...valid.map(d => 'eredes:day:' + d.date)) : [];
     const pipe = r.pipeline();
     let writes = 0;
@@ -46,6 +60,7 @@ module.exports = async (req, res) => {
     });
     if (writes) await pipe.exec(); // um pipeline vazio dá erro («Pipeline is empty») quando todos os dias já existem
     return res.status(200).json(out);
+    });
   } catch (e) {
     return res.status(500).json({ error: 'Erro interno. Tente mais tarde.' });
   }
