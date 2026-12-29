@@ -3,6 +3,7 @@
 const db = require('../lib/db');
 const { applyApiHeaders } = require('../lib/headers');
 const { withLock } = require('../lib/lock');
+const { putRecord, delRecord } = require('../lib/atomic');
 
 const { validDate, validPeriod } = require('../lib/dates');
 const NF = /^[A-Za-z0-9.\/ -]{1,40}$/;
@@ -49,16 +50,14 @@ async function handle(req, res, r) {
       const rec = { nf: b.nf, data: b.data, lines, kwh: +lines.reduce((s, l) => s + l.kwh, 0).toFixed(2), total: +lines.reduce((s, l) => s + l.v, 0).toFixed(2) };
       const existed = await r.get('excedente:' + b.nf);
       if (existed && JSON.stringify(existed) === JSON.stringify(rec)) return res.status(200).json({ status: 'same' });
-      await r.set('excedente:' + b.nf, rec);
-      await r.zadd('excedentes', { score: Number(b.data.replace(/-/g, '')), member: b.nf });
+      await putRecord(r, 'excedente:' + b.nf, rec, 'excedentes', Number(b.data.replace(/-/g, '')), b.nf);
       return res.status(200).json({ status: existed ? 'updated' : 'added' });
     }
 
     if (req.method === 'DELETE') {
       const nf = req.query.nf;
       if (!NF.test(nf || '')) return res.status(400).json({ error: 'Número inválido.' });
-      await r.del('excedente:' + nf);
-      await r.zrem('excedentes', nf);
+      await delRecord(r, 'excedente:' + nf, 'excedentes', nf);
       return res.status(200).json({ deleted: true });
     }
     return res.status(405).json({ error: 'Método não suportado.' });

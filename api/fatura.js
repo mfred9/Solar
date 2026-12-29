@@ -3,6 +3,7 @@
 const db = require('../lib/db');
 const { applyApiHeaders } = require('../lib/headers');
 const { withLock } = require('../lib/lock');
+const { putRecord, delRecord } = require('../lib/atomic');
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const { validDate, validPeriod } = require('../lib/dates');
@@ -28,7 +29,7 @@ async function handle(req, res, r) {
       const rows = ids.length ? await r.mget(...ids.map(i => 'fatura:' + i)) : [];
       // limpeza única: a v1.9 permitia faturas «manuais» (só total e kWh); já não existem e são apagadas
       for (const row of rows) {
-        if (clean && row && row.manual === true) { await r.del('fatura:' + row.ini); await r.zrem('faturas', row.ini); removedManual++; }
+        if (clean && row && row.manual === true) { await delRecord(r, 'fatura:' + row.ini, 'faturas', row.ini); removedManual++; }
       }
       return rows.filter(row => row && row.manual !== true);
     };
@@ -51,16 +52,14 @@ async function handle(req, res, r) {
       const rec = { ini: b.ini, fim: b.fim, nf: b.nf || '', kwh: b.kwh, en: b.en, pot: b.pot, tax: b.tax, iva: b.iva, total: b.total };
       const existed = await r.get('fatura:' + b.ini);
       if (existed && JSON.stringify(existed) === JSON.stringify(rec)) return res.status(200).json({ status: 'same' });
-      await r.set('fatura:' + b.ini, rec);
-      await r.zadd('faturas', { score: Number(b.ini.replace(/-/g, '')), member: b.ini });
+      await putRecord(r, 'fatura:' + b.ini, rec, 'faturas', Number(b.ini.replace(/-/g, '')), b.ini);
       return res.status(200).json({ status: existed ? 'updated' : 'added' });
     }
 
     if (req.method === 'DELETE') {
       const ini = req.query.ini;
       if (!DATE.test(ini || '')) return res.status(400).json({ error: 'Data inválida.' });
-      await r.del('fatura:' + ini);
-      await r.zrem('faturas', ini);
+      await delRecord(r, 'fatura:' + ini, 'faturas', ini);
       return res.status(200).json({ deleted: true });
     }
     return res.status(405).json({ error: 'Método não suportado.' });

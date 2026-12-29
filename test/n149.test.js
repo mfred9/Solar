@@ -73,3 +73,11 @@ test('N166-N169: GET fatura lock, lines sobrepostas, TTL/renovação, Lua atómi
   assert.match(read('lib/lock.js'), /PEXPIRE/);
   assert.match(read('api/upload.js'), /Escrita atómica Lua/);
 });
+
+test('N149-4 fatura/excedente registo+índice atómicos Lua, delete/limpeza incluídos', () => {
+  const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+  assert.match(read('lib/atomic.js'), /SET.*ZADD/);
+  assert.match(read('lib/atomic.js'), /DEL.*ZREM/);
+  assert.equal((read('api/fatura.js').match(/putRecord|delRecord/g) || []).length, 5);
+  assert.equal((read('api/excedente.js').match(/putRecord|delRecord/g) || []).length, 4);
+});
