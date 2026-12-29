@@ -53,10 +53,13 @@ test('README cobre instalação/env/testes/backup/restore/rollback e decisões',
   const readme = read('README.md');
   for (const s of ['npm ci', 'npm run check', 'DASH_SESSION_SECRET', 'Backup', 'Restore', 'Rollback', '409', 'idempotente'])
     assert.ok(readme.includes(s), s);
-  assert.match(readme, /CI, cobertura mínima e modularizar/); // decisões do Frederico, não tomadas
+  assert.match(readme, /CI, cobertura mínima e modularizar/); // decisões do Fred (operador), não tomadas
+  assert.match(readme, /Decisões pendentes \(Fred, operador\)/);
+  assert.match(readme, /A12 ainda está pendente/);
+  assert.doesNotMatch(readme, /A1–A12/); // A12 não está coberto nem feito
 });
 
-test('suite A1-A12 presente e offline (sem rede real nos testes)', () => {
+test('suite A1-A11 presente e offline, A12 pendente (sem rede real nos testes)', () => {
   const files = fs.readdirSync(path.join(ROOT, 'test'));
   for (const n of [146,147,148,149,150,151,152,153,154,155])
     assert.ok(files.some((f) => f.startsWith(`n${n}`)), `fixture A${n - 145} em falta`);

@@ -45,8 +45,9 @@ npm run check  # comando único: check offline + os mesmos testes
 
 Os testes não usam rede, segredos nem dados reais: parsers/cálculos com
 fixtures sintéticas e APIs com Redis falso. Há ficheiros de regressão dos
-temas da auditoria A1–A12 (`test/n146*.test.js` … `test/n155.test.js`, mais
-`test/n156*.test.js` para esta reprodutibilidade) — presença de ficheiro não
+temas da auditoria A1–A10 (`test/n146*.test.js` … `test/n155.test.js`), mais
+`test/n156*.test.js` para este tema A11. O tema A12 ainda está pendente:
+não há cartão nem testes dele, e nada aqui o cobre — e presença de ficheiro não
 é prova de cobertura completa de cada tema, e nada disto prova Redis,
 Vercel, Fox, browser ou ficheiros reais: isso só se confirma em preview. Cada teste novo deve
 registar entrada sintética, estado inicial, resultado esperado, estado
@@ -90,8 +91,11 @@ JSON antes de deploy e antes de rollback.
    apagar variáveis de ambiente: sem `DASH_SESSION_SECRET` o login fica
    indisponível (fail-closed) nas versões que o exigem.
 
-## Decisões pendentes (Frederico)
+## Decisões pendentes (Fred, operador)
 
-CI, cobertura mínima e modularizar `index.html` continuam por decidir;
-até lá o comando único reproduzível é `npm run check` e o monólito fica
-como está. Local/encriptação do backup e retenção/purga também pendentes.
+Quem decide é o Fred (operador do painel; secções 3 e 14 dos requisitos
+N156/A11), não quem implementa nem quem revê. Continuam por decidir por
+ele: CI, cobertura mínima e modularizar `index.html` — até lá o comando
+único reproduzível é `npm run check` e o monólito fica como está — e
+também local/encriptação do backup e retenção/purga. Nenhuma destas
+decisões está tomada nem deve ser assumida por omissão.

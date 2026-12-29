@@ -84,3 +84,14 @@ test('N184: README declara limites de check, cobertura e rollback', () => {
     'NÃO fazem rollback', '409 sem sobrescrever', 'Google Fonts'])
     assert.ok(readme.includes(s), s);
 });
+
+test('N184 parcial: README não afirma A12 coberto e decisões são do Fred operador', () => {
+  const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
+  assert.doesNotMatch(readme, /A1–A12/);
+  assert.match(readme, /A1–A10/);
+  assert.match(readme, /A12 ainda está pendente/);
+  assert.match(readme, /nada aqui o cobre/);
+  assert.match(readme, /Decisões pendentes \(Fred, operador\)/);
+  assert.match(readme, /Quem decide é o Fred/);
+  assert.doesNotMatch(readme, /Decisões pendentes \(Frederico\)/);
+});
