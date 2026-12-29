@@ -2,7 +2,7 @@
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob: https://cdnjs.cloudflare.com https://cdn.sheetjs.com 'sha256-OJ8hTPZHY/B7o+hZ/6LLRffs0tMDWuJbVkN5fG/AxFI='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://cdnjs.cloudflare.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob: https://cdnjs.cloudflare.com https://cdn.sheetjs.com 'sha256-wYTRxuJTGpIlofdBimtNCSk0sWacn/K85F8SNPwACdU='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://cdnjs.cloudflare.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
@@ -388,7 +388,7 @@ async function api(path, opts = {}) {
   const r = await fetch(path, { ...opts, headers: { 'Content-Type': 'application/json', 'x-dash-request': '1' } });
   const j = await r.json().catch(() => ({}));
   if (r.status === 401) openSettings();
-  if (!r.ok) { const e = new Error((j.error || 'Erro ' + r.status) + (j.msg ? ` (${j.msg})` : '')); e.needsConfirmation = j.needsConfirmation === true; e.reconciliacao = j.reconciliacao || null; throw e; }
+  if (!r.ok) { const e = new Error((j.error || 'Erro ' + r.status) + (j.code ? ` [${j.code}]` : '') + (j.correlationId ? ` (ref. ${j.correlationId})` : '')); e.needsConfirmation = j.needsConfirmation === true; e.reconciliacao = j.reconciliacao || null; throw e; }
   return j;
 }
 
