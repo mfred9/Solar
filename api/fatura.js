@@ -33,19 +33,29 @@ async function handle(req, res, r) {
 
     if (req.method === 'GET') {
       const rows = await rowsOf('faturas');
-      const pendingManual = rows.filter(row => row.manual === true && !row.deletedAt).length;
-      // N150-fix (N173): apagados visíveis para restore na UI/API.
+      // N150-fix2 (N173 parcial): manual restaurado pelo utilizador fica
+      // visível em manualRestored e deixa de contar como pendente —
+      // a UI não volta a disparar a migração nem o re-arquiva em ciclo.
+      const pendingManual = rows.filter(row => row.manual === true && !row.deletedAt && !row.manualRestored).length;
+      const manualRestored = rows.filter(row => row.manual === true && !row.deletedAt && row.manualRestored);
+      // N150-fix (N173): apagados visíveis para restore na UI/API,
+      // incluindo manuais arquivados pela migração.
       const deleted = (await rowsOf('faturas:deleted')).filter(row => row.deletedAt);
-      return res.status(200).json({ faturas: rows.filter(row => row.manual !== true && !row.deletedAt), deleted, removedManual: 0, pendingManual });
+      return res.status(200).json({ faturas: rows.filter(row => row.manual !== true && !row.deletedAt), deleted, manualRestored, removedManual: 0, pendingManual });
     }
 
     // N150: migração única versionada/idempotente das faturas «manuais» v1.9,
     // explícita (POST), recuperável (soft-delete) e repetível após interrupção.
     if (req.method === 'POST' && req.query.action === 'migrate') {
-      if (await r.get('migration:fatura-manual-v1')) return res.status(200).json({ status: 'same', migrated: 0 });
+      // Pendentes arquivam sempre (mesmo com marcador: manual importado
+      // depois da migração não fica pendente/invisível para sempre);
+      // restaurados pelo utilizador nunca são re-arquivados.
+      const pending = (await rowsOf('faturas'))
+        .filter(row => row.manual === true && !row.deletedAt && !row.manualRestored);
+      if (!pending.length && await r.get('migration:fatura-manual-v1'))
+        return res.status(200).json({ status: 'same', migrated: 0 });
       let migrated = 0;
-      for (const row of await rowsOf('faturas')) {
-        if (row.manual !== true || row.deletedAt) continue;
+      for (const row of pending) {
         await softDeleteRecord(r, 'fatura:' + row.ini,
           { ...row, deletedAt: new Date().toISOString(), motivo: 'migracao-manual-v1' },
           'faturas', 'faturas:deleted', row.ini, Number(row.ini.replace(/-/g, '')));
@@ -62,7 +72,10 @@ async function handle(req, res, r) {
       const row = await r.get('fatura:' + ini);
       if (!row) return res.status(404).json({ error: 'Fatura não encontrada.' });
       if (!row.deletedAt) return res.status(200).json({ status: 'same' });
-      const { deletedAt, motivo, ...rec } = row;
+      const { deletedAt, motivo, ...rest } = row;
+      // Manual arquivado restaurado: marcado para ficar visível e fora
+      // da migração (sem ciclo arquivar/restaurar).
+      const rec = rest.manual === true ? { ...rest, manualRestored: true } : rest;
       await restoreRecord(r, 'fatura:' + ini, rec, 'faturas', 'faturas:deleted', ini, Number(ini.replace(/-/g, '')));
       await audit(r, 'restore', 'fatura', ini);
       return res.status(200).json({ status: 'restored' });

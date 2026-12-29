@@ -2,7 +2,7 @@
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob: https://cdnjs.cloudflare.com https://cdn.sheetjs.com 'sha256-9SJUFgXRGXEw6hJx/2u/armtgSH1omAMV3orv87eYrs='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://cdnjs.cloudflare.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob: https://cdnjs.cloudflare.com https://cdn.sheetjs.com 'sha256-33aWUpddpZfibcIGudarCDCWrtHr399LqeaHhjQYf54='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://cdnjs.cloudflare.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
@@ -245,6 +245,7 @@
       <h2 style="margin-bottom:6px">Faturas importadas</h2>
       <p class="sub" id="fatGaps" style="margin:0 0 10px;font-weight:700"></p>
       <div class="scroll" id="fatTable"></div>
+      <div id="fatManual" style="margin-top:12px"></div>
       <div id="fatDeleted" style="margin-top:12px"></div>
     </div>
 
@@ -548,6 +549,7 @@ async function renderYear(y) {
 // ---------- Separadores e Faturas ----------
 let FAT = [];
 let FATDEL = [];
+let FATMAN = [];
 const fmtE = n => fmt(n, 2) + ' €';
 const fmtD = d => d.split('-').reverse().join('/');
 function tab(v) {
@@ -568,7 +570,7 @@ async function loadFat() {
   let removed = 0;
   try { let r = await api('/api/fatura');
     if (r.pendingManual) { const m = await api('/api/fatura?action=migrate', { method: 'POST', body: '{}' }); removed = m.migrated || 0; r = await api('/api/fatura'); }
-    FAT = r.faturas; FATDEL = r.deleted || []; showMsg('', false, 'msgF'); }
+    FAT = r.faturas; FATDEL = r.deleted || []; FATMAN = r.manualRestored || []; showMsg('', false, 'msgF'); }
   catch (e) { showMsg(e.message, false, 'msgF'); }
   renderFat();
   if (removed) showMsg(`Foram arquivadas ${removed} faturas «manuais» antigas (recuperáveis; a função foi retirada). As faturas em PDF não foram tocadas.`, true, 'msgF');
@@ -583,9 +585,13 @@ function renderFat() {
   // períodos sem fatura entre a primeira e a última
   const gs = Fatura.gaps(FAT), mshort = d => MESES[+d.slice(5, 7) - 1].slice(0, 3) + ' ' + d.slice(0, 4);
   const lastFim = FAT.length ? FAT.map(f => f.fim).sort().pop() : '';
-  const delFat = FATDEL.filter(f => f.manual !== true);
-  $('fatDeleted').innerHTML = delFat.length ? '<h3 style="margin:0 0 6px">Faturas apagadas (recuperáveis)</h3>' +
-    delFat.map(f => `<div class="row" style="justify-content:space-between;margin:4px 0"><span>${fmtD(f.ini)} a ${fmtD(f.fim)}${f.nf ? ' · nº ' + esc(f.nf) : ''} · apagada em ${esc(String(f.deletedAt).slice(0, 10))}${f.motivo ? ' (' + esc(f.motivo) + ')' : ''}</span><button type="button" data-restore-ini="${esc(f.ini)}">Restaurar</button></div>`).join('')
+  // N173: manuais arquivados também visíveis/restauráveis, rotulados.
+  $('fatDeleted').innerHTML = FATDEL.length ? '<h3 style="margin:0 0 6px">Faturas apagadas (recuperáveis)</h3>' +
+    FATDEL.map(f => `<div class="row" style="justify-content:space-between;margin:4px 0"><span>${fmtD(f.ini)} a ${fmtD(f.fim)}${f.manual === true ? ' · manual antiga arquivada' : (f.nf ? ' · nº ' + esc(f.nf) : '')} · apagada em ${esc(String(f.deletedAt).slice(0, 10))}${f.motivo ? ' (' + esc(f.motivo) + ')' : ''}</span><button type="button" data-restore-ini="${esc(f.ini)}">Restaurar</button></div>`).join('')
+    : '';
+  // Manuais restaurados: visíveis, fora dos cálculos e da migração.
+  $('fatManual').innerHTML = FATMAN.length ? '<h3 style="margin:0 0 6px">Faturas «manuais» antigas restauradas</h3>' +
+    FATMAN.map(f => `<div class="row" style="justify-content:space-between;margin:4px 0"><span>${fmtD(f.ini)} a ${fmtD(f.fim)}${f.kwh != null ? ' · ' + fmt(f.kwh, 0) + ' kWh' : ''}${f.total != null ? ' · ' + fmtE(f.total) : ''} · restaurada (não entra nos cálculos)</span><button type="button" data-del-manual="${esc(f.ini)}">Apagar</button></div>`).join('')
     : '';
   $('fatGaps').style.color = gs.length ? '#c1121f' : '#0a6b3d';
   $('fatGaps').textContent = !FAT.length ? '' : gs.length
@@ -611,6 +617,12 @@ $('fatDeleted').addEventListener('click', async e => {
   const ini = e.target.dataset && e.target.dataset.restoreIni; if (!ini) return;
   if (!confirm('Restaurar a fatura que começa em ' + fmtD(ini) + '?')) return;
   try { await api('/api/fatura?action=restore', { method: 'POST', body: JSON.stringify({ ini }) }); await loadFat(); }
+  catch (err) { showMsg(err.message, false, 'msgF'); }
+});
+$('fatManual').addEventListener('click', async e => {
+  const ini = e.target.dataset && e.target.dataset.delManual; if (!ini) return;
+  if (!confirm('Apagar a fatura «manual» antiga que começa em ' + fmtD(ini) + '? Fica recuperável (soft-delete).')) return;
+  try { await api('/api/fatura?ini=' + ini, { method: 'DELETE' }); await loadFat(); }
   catch (err) { showMsg(err.message, false, 'msgF'); }
 });
 $('fatTable').addEventListener('click', async e => {

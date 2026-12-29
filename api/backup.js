@@ -5,13 +5,16 @@
 // APIs, duplicados internos explícitos, sobreposições rejeitadas;
 // auditoria separada — o import funde o histórico exportado sem apagar
 // nem falsificar entradas existentes e audita só o que importou.
+// N150-fix2 (N172 parcial): entradas importadas marcadas imported:true
+// (nunca passam por locais), instante futuro rejeitado, escrita NX
+// append-only e reparação de órfãs fora do índice.
 // Purga/retenção/encriptação/local: decisões do Fred (§18), não implementadas.
 const crypto = require('crypto');
 const db = require('../lib/db');
 const { applyApiHeaders } = require('../lib/headers');
 const { withLocks, DATA_LOCKS } = require('../lib/lock');
 const { putRecord, softDeleteRecord } = require('../lib/atomic');
-const { audit, auditEntries } = require('../lib/audit');
+const { audit, auditEntries, auditCore, putAuditEntry } = require('../lib/audit');
 const { buildExport, verifyExport, canonical } = require('../lib/backup');
 const { validDate, validPeriod, isFuture } = require('../lib/dates');
 
@@ -108,13 +111,21 @@ const AUDIT_ENTITIES = ['fatura', 'excedente', 'backup'];
 function normalizeAudit(e) {
   if (!e || typeof e !== 'object' || Array.isArray(e)) return null;
   if (typeof e.at !== 'string' || !isFinite(Date.parse(e.at))) return null;
+  // Auditoria é registo do passado: instante futuro (além de desvio de
+  // relógio de 24h) é falsificação da linha do tempo, não histórico.
+  if (Date.parse(e.at) > Date.now() + 24 * 3600 * 1000) return null;
   if (!AUDIT_ACTIONS.includes(e.action) || !AUDIT_ENTITIES.includes(e.entity)) return null;
   if (typeof e.id !== 'string' || !e.id || e.id.length > 80) return null;
   if (e.key !== undefined && (typeof e.key !== 'string' || !/^[A-Za-z0-9:_-]{1,80}$/.test(e.key) || e.key === 'log')) return null;
-  const entry = { at: e.at, action: e.action, entity: e.entity, id: e.id };
+  if (e.imported !== undefined && typeof e.imported !== 'boolean') return null;
+  // N172: proveniência forçada — entrada vinda de ficheiro fica sempre
+  // marcada imported, mesmo que o ficheiro a apresente como local; só
+  // audit() local cria entradas sem marca. Comparações usam o núcleo.
+  const core = { at: e.at, action: e.action, entity: e.entity, id: e.id };
+  const entry = { ...core, imported: true };
   // Backups antigos sem chave: chave determinística pelo conteúdo.
-  const key = e.key || 'imp:' + crypto.createHash('sha256').update(canonical(entry)).digest('hex').slice(0, 32);
-  return { key, entry };
+  const key = e.key || 'imp:' + crypto.createHash('sha256').update(canonical(core)).digest('hex').slice(0, 32);
+  return { key, entry, core };
 }
 
 module.exports = async (req, res) => {
@@ -154,7 +165,7 @@ module.exports = async (req, res) => {
       if (!a) return res.status(400).json({ error: 'Entrada de auditoria inválida no backup. Nada foi escrito.' });
       const prev = seenAudit.get(a.key);
       if (prev) {
-        if (canonical(prev.entry) === canonical(a.entry)) { duplicates++; continue; }
+        if (canonical(prev.core) === canonical(a.core)) { duplicates++; continue; }
         return res.status(400).json({ error: 'Auditoria duplicada diferente no backup. Nada foi escrito.' });
       }
       seenAudit.set(a.key, a); data.audit.push(a);
@@ -177,15 +188,22 @@ module.exports = async (req, res) => {
       for (const rec of data.excedentes.filter(activeExc))
         if (exExc.some(o => o.nf !== rec.nf && o.lines.some(a => rec.lines.some(b => b.ini <= a.fim && b.fim >= a.ini))))
           conflicts.push(`excedentes:${rec.nf} sobrepõe existente`);
-      // Auditoria: fundir sem apagar/falsificar — chave existente com
-      // conteúdo diferente é conflito; igual ou já presente é no-op.
+      // Auditoria separada/append-only: fundir sem apagar, sobrescrever
+      // nem falsificar — chave existente com núcleo diferente é
+      // conflito; mesmo núcleo já visível é no-op (reimport do próprio
+      // backup continua same, proveniência não cria conflito); órfã
+      // (chave sem membro no índice) é reparada para voltar ao export.
       const existingAudit = await auditEntries(r);
-      const existingContent = new Set(existingAudit.map(({ key, ...e }) => canonical(e)));
+      const existingContent = new Set(existingAudit.map(e => canonical(auditCore(e))));
+      const logKeys = new Set(existingAudit.map(e => e.key));
       const auditPlan = [];
       for (const a of data.audit) {
         const ex = await r.get('audit:' + a.key);
-        if (ex) { if (canonical(ex) !== canonical(a.entry)) conflicts.push(`audit:${a.key}`); }
-        else if (!existingContent.has(canonical(a.entry))) auditPlan.push(a);
+        if (ex) {
+          if (canonical(auditCore(ex)) !== canonical(a.core)) conflicts.push(`audit:${a.key}`);
+          else if (!logKeys.has(a.key)) auditPlan.push(a); // reparação de órfã
+        }
+        else if (!existingContent.has(canonical(a.core))) auditPlan.push(a);
       }
       if (conflicts.length)
         return res.status(409).json({ error: `Conflito com registos existentes (${conflicts.join(', ')}). Nada foi escrito.` });
@@ -194,10 +212,7 @@ module.exports = async (req, res) => {
           await softDeleteRecord(r, key, rec, c.index, c.trash, c.id(rec), c.score(rec));
         else await putRecord(r, key, rec, c.index, c.score(rec), c.id(rec));
       }
-      for (const a of auditPlan) {
-        await r.set('audit:' + a.key, a.entry);
-        await r.zadd('audit:log', { score: Date.parse(a.entry.at), member: a.key });
-      }
+      for (const a of auditPlan) await putAuditEntry(r, a.key, a.entry); // NX atómico, sem sobrescrever
       if (plan.length || auditPlan.length) await audit(r, 'import', 'backup', String(plan.length));
       return res.status(200).json({
         status: plan.length || auditPlan.length ? 'imported' : 'same',

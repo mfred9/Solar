@@ -134,4 +134,10 @@ O painel mostra sempre `API Fox: OK` ou `API Fox: ERRO — <motivo>`, e o mesmo 
   com registo diferente devolve 409 sem escrever nada). O import valida cada
   registo como nas APIs, rejeita duplicados diferentes/sobreposições dentro
   do ficheiro e corre sob os mesmos locks das escritas; a auditoria
-  exportada é fundida sem apagar nem alterar entradas existentes.
+  exportada é fundida sem apagar nem alterar entradas existentes
+  (append-only), com as entradas vindas do ficheiro marcadas
+  `imported: true` para não se confundirem com as geradas localmente.
+- As faturas «manuais» antigas arquivadas pela migração aparecem na lista
+  de apagadas recuperáveis e podem ser restauradas; restauradas ficam
+  visíveis numa secção própria, fora dos cálculos e sem voltar a ser
+  arquivadas pela migração.
