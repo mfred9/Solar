@@ -37,7 +37,13 @@ module.exports = async (req, res) => {
         return v < 0 ? null : v; // negativo explícito como lacuna, sem clamp
       });
       const received = x.load.filter(v => v != null).length;
-      x.coverage.loadsPower = { expected: x.t.length, received, complete: received === x.t.length, estimated: true };
+      const comp = ['generationPower', 'gridConsumptionPower', 'feedinPower'].map(n => x.coverage[n]);
+      x.coverage.loadsPower = {
+        expected: x.t.length, received, estimated: true,
+        // Densidade da estimativa é a dos componentes, não só valores presentes.
+        complete: received === x.t.length && comp.every(c => c.complete),
+        componentDensity: comp.map(c => ({ aligned: c.aligned, expected: c.expected, complete: c.complete })),
+      };
     }
     const cov = x.coverage;
     const incomplete = Object.entries(cov).filter(([, c]) => !c.complete).map(([n]) => n);

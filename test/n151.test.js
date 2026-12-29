@@ -57,11 +57,15 @@ test('N174b data do ponto, ambiguidade duplicada, densidade e kWh sem clamp', ()
   const amb = bucketDay({ generationPower: pts('2026-10-25', ['00:55', '01:00', '02:00']) }, '2026-10-25', TZ);
   assert.equal(amb.duplicateAmbiguous, true);
   assert.equal(amb.coverage.generationPower.complete, false);
-  // Um ponto por bucket não é cobertura completa (densidade real).
+  // Cadência real Fox: amostra de 5 em 5 min alinhada é completa;
+  // amostras fora de cadência não provam cobertura.
   const sparse = bucketDay({ generationPower: expectedBuckets('2026-06-15', TZ).map(b => ({ t: `2026-06-15 ${b.t}`, v: 1 })) }, '2026-06-15', TZ);
-  assert.equal(sparse.coverage.generationPower.received, 288);
-  assert.equal(sparse.coverage.generationPower.minDensity, 1);
-  assert.equal(sparse.coverage.generationPower.complete, false);
+  assert.equal(sparse.coverage.generationPower.aligned, 288);
+  assert.equal(sparse.coverage.generationPower.complete, true);
+  const off = bucketDay({ generationPower: expectedBuckets('2026-06-15', TZ).map(b => ({ t: `2026-06-15 ${b.t.slice(0,3)}${String(+b.t.slice(3)+3).padStart(2,'0')}`, v: 1 })) }, '2026-06-15', TZ);
+  assert.equal(off.coverage.generationPower.received, 288);
+  assert.equal(off.coverage.generationPower.aligned, 0);
+  assert.equal(off.coverage.generationPower.complete, false);
   assert.equal(kwhComplete([1, -1], true), null);
   assert.equal(kwhComplete([1, NaN], true), null);
 });
@@ -91,4 +95,16 @@ test('API day: carga estimada rotulada, negativo vira lacuna, fronteira', async 
   assert.equal(body.load[1], null); // negativo sem clamp
   assert.equal(body.kwh.load, null);
   assert.ok(body.incompleteReason);
+});
+
+test('duplicado ordenado por timestamp ingénuo e ambíguo fora dos buckets', () => {
+  const sorted = bucketDay({ generationPower: [
+    { t: '2026-10-25 01:00', v: 1 }, { t: '2026-10-25 01:00', v: 3 },
+    { t: '2026-10-25 01:05', v: 1 }, { t: '2026-10-25 01:05', v: 3 },
+  ] }, '2026-10-25', TZ);
+  const idx = sorted.t.map((t, i) => t === '01:00' ? i : -1).filter(i => i >= 0);
+  assert.equal(sorted.gen[idx[0]], 1); assert.equal(sorted.gen[idx[1]], 3);
+  const amb = bucketDay({ generationPower: pts('2026-10-25', ['01:00']) }, '2026-10-25', TZ);
+  assert.equal(amb.duplicateAmbiguous, true);
+  assert.equal(amb.gen, null);
 });
