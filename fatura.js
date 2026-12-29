@@ -9,6 +9,9 @@
   const money = n => n.toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
   const kw = n => n.toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' kWh';
   const iso = (y, m, d) => `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  const realDate = v => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v || ''); if (!m) return false;
+    const t = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+    return t.getUTCFullYear() === +m[1] && t.getUTCMonth() === +m[2] - 1 && t.getUTCDate() === +m[3]; };
 
   // extrai o texto de um PDF com pdf.js (lib = pdfjsLib)
   async function pdfToText(lib, data) {
@@ -39,7 +42,11 @@
     if (mp) {
       const m1 = MES[mp[2].toLowerCase()], m2 = MES[mp[5].toLowerCase()], y2 = +mp[6];
       const y1 = mp[3] ? +mp[3] : (m1 > m2 ? y2 - 1 : y2);
-      if (m1 && m2) { f.ini = iso(y1, m1, +mp[1]); f.fim = iso(y2, m2, +mp[4]); }
+      if (m1 && m2) {
+        const ini = iso(y1, m1, +mp[1]), fim = iso(y2, m2, +mp[4]);
+        if (realDate(ini) && realDate(fim) && ini <= fim) { f.ini = ini; f.fim = fim; }
+        else f.avisos.push(`Período inválido na fatura: ${ini} a ${fim}. Corrija à mão.`);
+      }
     }
     const nf = t.match(/Fatura n[ºo°]\s*([A-Z0-9]+\s+[A-Z0-9]+\/\d+)/);
     if (nf) f.nf = nf[1];
@@ -87,7 +94,8 @@
     const t = text.replace(/\u00a0/g, ' ');
     const x = { nf: '', data: '', lines: [], total: 0, kwh: 0, avisos: [] };
     const h = t.match(/Fatura\s+FT\s+([A-Z.]+\d+\/\d+)\s+de\s+(\d{2})\/(\d{2})\/(\d{4})/);
-    if (h) { x.nf = 'FT ' + h[1]; x.data = `${h[4]}-${h[3]}-${h[2]}`; }
+    if (h) { x.nf = 'FT ' + h[1]; const dt = `${h[4]}-${h[3]}-${h[2]}`;
+      if (realDate(dt)) x.data = dt; else x.avisos.push(`Data inválida na fatura: ${dt}. Corrija à mão.`); }
     // o pdf.js pode trocar a ordem das colunas de uma linha: lê cada linha «Excedente…» por tipo de valor.
     // Os preços vêm com 2 a 6 casas («0,03 €», «0,030000 €»): dos montantes em € da linha,
     // o preço unitário é o menor e o valor da linha é o maior (confirmado por kWh × preço).
@@ -95,7 +103,9 @@
       const dates = line.match(/\d{4}-\d{2}-\d{2}/g) || [];
       const amounts = [...line.matchAll(/(-?\d[\d.]*,\d{2,6})\s*€/g)].map(m => pt(m[1]));
       const q = line.match(/(\d[\d.]*,\d{2})(?!\d)(?!\s*[€%])/);
-      if (dates.length >= 2 && amounts.length >= 2 && q) {
+      if (dates.length >= 2 && !(realDate(dates[0]) && realDate(dates[1]))) {
+        x.avisos.push(`Linha com datas inválidas: ${dates[0]} a ${dates[1]} (ignorada).`);
+      } else if (dates.length >= 2 && amounts.length >= 2 && q) {
         const d = dates.slice(0, 2).sort(), kwh = pt(q[1]);
         const price = Math.min(...amounts), value = Math.max(...amounts);
         x.lines.push({ ini: d[0], fim: d[1], kwh, p: price, v: value });
@@ -115,6 +125,7 @@
 
   function daysBetween(ini, fim) {
     const out = [];
+    if (!realDate(ini) || !realDate(fim) || fim < ini) return out;
     for (let t = Date.parse(ini + 'T00:00:00Z'), e = Date.parse(fim + 'T00:00:00Z'); t <= e; t += 86400000) {
       out.push(new Date(t).toISOString().slice(0, 10));
     }

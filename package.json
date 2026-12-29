@@ -6,6 +6,6 @@
     "@upstash/redis": "1.34.3"
   },
   "scripts": {
-    "test": "node --test test/n146.test.js test/n146-fix.test.js"
+    "test": "node --test test/n146.test.js test/n146-fix.test.js test/n147.test.js test/n148.test.js"
   }
 }
