@@ -30,7 +30,12 @@ async function handle(req, res, r) {
       return rows.filter(row => row && !row.deletedAt);
     };
 
-    if (req.method === 'GET') return res.status(200).json({ excedentes: await all() });
+    if (req.method === 'GET') {
+      // N150-fix (N173): apagados visíveis para restore na UI/API.
+      const ids = await r.zrange('excedentes:deleted', 0, -1);
+      const rows = ids.length ? await r.mget(...ids.map(i => 'excedente:' + i)) : [];
+      return res.status(200).json({ excedentes: await all(), deleted: rows.filter(row => row && row.deletedAt) });
+    }
 
     if (req.method === 'POST' && req.query.action === 'restore') {
       const nf = (req.body && req.body.nf) || req.query.nf;

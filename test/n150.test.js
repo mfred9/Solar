@@ -30,9 +30,13 @@ test('GET repetido não escreve; manual fica pendente, não apagado', async () =
     const r = await call(fatura, { method: 'GET' });
     assert.equal(r.body.faturas.length, 0); assert.equal(r.body.pendingManual, 1);
   }
+  assert.equal(writes, before); // GET fatura: zero escritas
+  // N150-fix: export sob locks das escritas (snapshot consistente) —
+  // só chaves lock:* são escritas, dados intactos.
+  const dataBefore = JSON.stringify([...kv.entries()].filter(([k]) => !k.startsWith('lock:')).sort());
   const b = await call(backup, { method: 'GET' });
   assert.equal(b.statusCode, 200); assert.equal(verifyExport(b.body), null);
-  assert.equal(writes, before); // zero escritas em GET
+  assert.equal(JSON.stringify([...kv.entries()].filter(([k]) => !k.startsWith('lock:')).sort()), dataBefore);
 });
 
 test('migração versionada/idempotente e interrompida/repetida', async () => {

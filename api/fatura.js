@@ -34,7 +34,9 @@ async function handle(req, res, r) {
     if (req.method === 'GET') {
       const rows = await rowsOf('faturas');
       const pendingManual = rows.filter(row => row.manual === true && !row.deletedAt).length;
-      return res.status(200).json({ faturas: rows.filter(row => row.manual !== true && !row.deletedAt), removedManual: 0, pendingManual });
+      // N150-fix (N173): apagados visíveis para restore na UI/API.
+      const deleted = (await rowsOf('faturas:deleted')).filter(row => row.deletedAt);
+      return res.status(200).json({ faturas: rows.filter(row => row.manual !== true && !row.deletedAt), deleted, removedManual: 0, pendingManual });
     }
 
     // N150: migração única versionada/idempotente das faturas «manuais» v1.9,

@@ -2,7 +2,7 @@
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob: https://cdnjs.cloudflare.com https://cdn.sheetjs.com 'sha256-Mj/Hm63kulRZdsVDFLAZiVEJZFfLZ77enI+2OHpLjYw='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://cdnjs.cloudflare.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob: https://cdnjs.cloudflare.com https://cdn.sheetjs.com 'sha256-9SJUFgXRGXEw6hJx/2u/armtgSH1omAMV3orv87eYrs='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://cdnjs.cloudflare.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
@@ -182,6 +182,7 @@
       <div class="row"><label>Adicionar fatura de venda (PDF): <input type="file" id="xPdf" accept=".pdf"></label></div>
       <div id="xPrev" class="hide" style="margin-top:12px"></div>
       <div class="scroll" id="xTable" style="margin-top:12px"></div>
+      <div id="xDeleted" style="margin-top:12px"></div>
       <p class="sub" id="xNote" style="margin:10px 0 0"></p>
     </div>
     <div class="card"><h2>Fatura real vs sem painéis (meses completos)</h2><div class="chart"><canvas id="cq1"></canvas></div></div>
@@ -244,6 +245,7 @@
       <h2 style="margin-bottom:6px">Faturas importadas</h2>
       <p class="sub" id="fatGaps" style="margin:0 0 10px;font-weight:700"></p>
       <div class="scroll" id="fatTable"></div>
+      <div id="fatDeleted" style="margin-top:12px"></div>
     </div>
 
     <div class="card">
@@ -545,6 +547,7 @@ async function renderYear(y) {
 
 // ---------- Separadores e Faturas ----------
 let FAT = [];
+let FATDEL = [];
 const fmtE = n => fmt(n, 2) + ' €';
 const fmtD = d => d.split('-').reverse().join('/');
 function tab(v) {
@@ -565,7 +568,7 @@ async function loadFat() {
   let removed = 0;
   try { let r = await api('/api/fatura');
     if (r.pendingManual) { const m = await api('/api/fatura?action=migrate', { method: 'POST', body: '{}' }); removed = m.migrated || 0; r = await api('/api/fatura'); }
-    FAT = r.faturas; showMsg('', false, 'msgF'); }
+    FAT = r.faturas; FATDEL = r.deleted || []; showMsg('', false, 'msgF'); }
   catch (e) { showMsg(e.message, false, 'msgF'); }
   renderFat();
   if (removed) showMsg(`Foram arquivadas ${removed} faturas «manuais» antigas (recuperáveis; a função foi retirada). As faturas em PDF não foram tocadas.`, true, 'msgF');
@@ -580,6 +583,10 @@ function renderFat() {
   // períodos sem fatura entre a primeira e a última
   const gs = Fatura.gaps(FAT), mshort = d => MESES[+d.slice(5, 7) - 1].slice(0, 3) + ' ' + d.slice(0, 4);
   const lastFim = FAT.length ? FAT.map(f => f.fim).sort().pop() : '';
+  const delFat = FATDEL.filter(f => f.manual !== true);
+  $('fatDeleted').innerHTML = delFat.length ? '<h3 style="margin:0 0 6px">Faturas apagadas (recuperáveis)</h3>' +
+    delFat.map(f => `<div class="row" style="justify-content:space-between;margin:4px 0"><span>${fmtD(f.ini)} a ${fmtD(f.fim)}${f.nf ? ' · nº ' + esc(f.nf) : ''} · apagada em ${esc(String(f.deletedAt).slice(0, 10))}${f.motivo ? ' (' + esc(f.motivo) + ')' : ''}</span><button type="button" data-restore-ini="${esc(f.ini)}">Restaurar</button></div>`).join('')
+    : '';
   $('fatGaps').style.color = gs.length ? '#c1121f' : '#0a6b3d';
   $('fatGaps').textContent = !FAT.length ? '' : gs.length
     ? 'Em falta: ' + gs.map(g => { const n = Math.max(1, Math.round(g.dias / 61)); return `${fmtD(g.ini)} a ${fmtD(g.fim)} (meses: ${mshort(g.ini)}${g.ini.slice(0, 7) !== g.fim.slice(0, 7) ? ' a ' + mshort(g.fim) : ''}; cerca de ${n} fatura${n > 1 ? 's' : ''})`; }).join('; ') + '.'
@@ -600,6 +607,12 @@ function renderFat() {
     : '';
 }
 
+$('fatDeleted').addEventListener('click', async e => {
+  const ini = e.target.dataset && e.target.dataset.restoreIni; if (!ini) return;
+  if (!confirm('Restaurar a fatura que começa em ' + fmtD(ini) + '?')) return;
+  try { await api('/api/fatura?action=restore', { method: 'POST', body: JSON.stringify({ ini }) }); await loadFat(); }
+  catch (err) { showMsg(err.message, false, 'msgF'); }
+});
 $('fatTable').addEventListener('click', async e => {
   const ini = e.target.dataset && e.target.dataset.ini; if (!ini) return;
   if (!confirm('Apagar a fatura que começa em ' + fmtD(ini) + '? Fica recuperável (soft-delete).')) return;
@@ -636,7 +649,7 @@ $('fSave').addEventListener('click', async () => {
   try {
     const r = await api('/api/fatura', { method: 'POST', body: JSON.stringify(b) });
     $('fForm').classList.add('hide'); $('pdf').value = '';
-    showMsg({ added: 'Fatura guardada.', same: 'Esta fatura já estava guardada, sem alterações.', updated: 'Fatura já existia: valores atualizados.' }[r.status], true, 'msgF');
+    showMsg({ added: 'Fatura guardada.', same: 'Esta fatura já estava guardada, sem alterações.', updated: 'Fatura já existia: valores atualizados.', restored: 'Fatura restaurada.' }[r.status], true, 'msgF');
     await loadFat();
   } catch (err) { showMsg(err.message, false, 'msgF'); }
 });
@@ -802,9 +815,9 @@ $('qInv').addEventListener('input', () => { localStorage.setItem('invest', $('qI
 let SAV = null;
 
 // ---------- Venda do excedente ----------
-let EXC = [], XNEW = null;
+let EXC = [], EXCDEL = [], XNEW = null;
 async function loadExc() {
-  try { EXC = (await api('/api/excedente')).excedentes; } catch (e) { EXC = []; showMsg(e.message, false, 'msgQ'); }
+  try { const r = await api('/api/excedente'); EXC = r.excedentes; EXCDEL = r.deleted || []; } catch (e) { EXC = []; EXCDEL = []; showMsg(e.message, false, 'msgQ'); }
   EXC.sort((a, b) => a.data.localeCompare(b.data));
   renderExc();
 }
@@ -815,8 +828,17 @@ function renderExc() {
       return `<tr><td>${esc(x.nf)}</td><td>${fmtD(x.data)}</td><td>${fmtD(i)} a ${fmtD(f)}</td><td class="n">${fmt(x.kwh, 0)}</td><td class="n">${x.kwh > 0 ? fmt(x.total / x.kwh, 3) : '–'}</td><td class="n"><b>${fmtE(x.total)}</b></td><td><button type="button" data-nf="${esc(x.nf)}">Apagar</button></td></tr>`; }).join('') +
     `<tr><td><b>Total</b></td><td></td><td></td><td class="n"><b>${fmt(kwh, 0)}</b></td><td class="n">${kwh > 0 ? fmt(tot / kwh, 3) : '–'}</td><td class="n"><b>${fmtE(tot)}</b></td><td></td></tr></table>`
     : '<p class="sub">Ainda não há faturas de venda importadas.</p>';
+  $('xDeleted').innerHTML = EXCDEL.length ? '<h3 style="margin:0 0 6px">Faturas de venda apagadas (recuperáveis)</h3>' +
+    EXCDEL.map(x => `<div class="row" style="justify-content:space-between;margin:4px 0"><span>${esc(x.nf)} · emitida ${fmtD(x.data)} · apagada em ${esc(String(x.deletedAt).slice(0, 10))}${x.motivo ? ' (' + esc(x.motivo) + ')' : ''}</span><button type="button" data-restore-nf="${esc(x.nf)}">Restaurar</button></div>`).join('')
+    : '';
   $('xNote').textContent = 'A venda do excedente soma-se à poupança nas faturas. Importe todas as faturas de venda para o total ficar completo.';
 }
+$('xDeleted').addEventListener('click', async e => {
+  const nf = e.target.dataset && e.target.dataset.restoreNf; if (!nf) return;
+  if (!confirm('Restaurar a fatura de venda ' + nf + '?')) return;
+  try { await api('/api/excedente?action=restore', { method: 'POST', body: JSON.stringify({ nf }) }); await loadSav(); }
+  catch (err) { showMsg(err.message, false, 'msgQ'); }
+});
 $('xTable').addEventListener('click', async e => {
   const nf = e.target.dataset && e.target.dataset.nf; if (!nf) return;
   if (!confirm('Apagar a fatura de venda ' + nf + '? Fica recuperável (soft-delete).')) return;
@@ -842,7 +864,7 @@ $('xPdf').addEventListener('change', async e => {
         const r = await api('/api/excedente', { method: 'POST', body: JSON.stringify({ nf: XNEW.nf, data: XNEW.data, lines: XNEW.lines }) });
         $('xPrev').classList.add('hide'); $('xPdf').value = ''; XNEW = null;
         await loadSav();
-        showMsg({ added: 'Fatura de venda guardada.', same: 'Esta fatura já estava guardada, sem alterações.', updated: 'Fatura de venda já existia: valores atualizados.' }[r.status], true, 'msgQ');
+        showMsg({ added: 'Fatura de venda guardada.', same: 'Esta fatura já estava guardada, sem alterações.', updated: 'Fatura de venda já existia: valores atualizados.', restored: 'Fatura de venda restaurada.' }[r.status], true, 'msgQ');
       } catch (err) { showMsg(err.message, false, 'msgQ'); }
     });
   } catch (err) { showMsg('Não consegui ler o PDF: ' + err.message, false, 'msgQ'); }

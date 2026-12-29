@@ -125,8 +125,13 @@ O painel mostra sempre `API Fox: OK` ou `API Fox: ERRO — <motivo>`, e o mesmo 
 - Definições → «Exportar backup JSON»: exportação completa (faturas, excedentes,
   dias E-Redes e auditoria, incluindo apagados) com schema/versão/checksum.
   O ficheiro não vai encriptado — guarde-o em local seguro (decisão pendente).
-- Apagar fatura/excedente é soft-delete recuperável (restore pela API
+- Apagar fatura/excedente é soft-delete recuperável: os apagados aparecem
+  nos separadores «Faturas»/«Poupança» com botão «Restaurar» (confirmação
+  manual) e nas APIs (`deleted` no GET; restore por
   `POST /api/fatura?action=restore` / `POST /api/excedente?action=restore`);
   não há purga automática enquanto a retenção não for decidida.
 - Reimportar: `POST /api/backup` com o JSON exportado (idempotente; conflito
-  com registo diferente devolve 409 sem escrever nada).
+  com registo diferente devolve 409 sem escrever nada). O import valida cada
+  registo como nas APIs, rejeita duplicados diferentes/sobreposições dentro
+  do ficheiro e corre sob os mesmos locks das escritas; a auditoria
+  exportada é fundida sem apagar nem alterar entradas existentes.
