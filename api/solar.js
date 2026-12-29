@@ -3,21 +3,10 @@ const db = require('../lib/db');
 const { applyApiHeaders } = require('../lib/headers');
 const { foxHistory, foxGeneration } = require('../lib/fox');
 const { validDate, isFuture } = require('../lib/dates');
+const { dayRangeMs, bucketDay, kwhComplete } = require('../lib/dayseries');
 
 const TZ = process.env.FOX_TZ || 'Europe/Lisbon';
 const VARS = ['generationPower', 'loadsPower', 'gridConsumptionPower', 'feedinPower'];
-
-// diferença (ms) entre a hora local do fuso e UTC num dado instante
-function tzOffset(utcMs, tz) {
-  const f = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
-  const p = Object.fromEntries(f.formatToParts(new Date(utcMs)).map(x => [x.type, x.value]));
-  return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - utcMs;
-}
-function dayRangeMs(date, tz) {
-  const guess = Date.parse(date + 'T00:00:00Z');
-  const begin = guess - tzOffset(guess, tz);
-  return [begin, begin + 86400000 - 1000];
-}
 
 // Pede as variáveis; se a Fox recusar alguma, tenta só com a produção.
 async function history(begin, end) {
@@ -26,26 +15,6 @@ async function history(begin, end) {
   if (!r.ok) { r = await foxHistory(begin, end, ['generationPower']); partial = true; }
   return { ...r, partial };
 }
-
-// médias de 5 minutos por variável
-function bucket(series) {
-  const acc = {};
-  for (const [name, pts] of Object.entries(series)) {
-    for (const p of pts) {
-      if (!isFinite(p.v)) continue;
-      const hh = p.t.slice(11, 13), mm = Math.floor(+p.t.slice(14, 16) / 5) * 5;
-      const k = `${hh}:${String(mm).padStart(2, '0')}`;
-      const o = ((acc[k] = acc[k] || {})[name] = acc[k][name] || { s: 0, n: 0 });
-      o.s += p.v; o.n++;
-    }
-  }
-  const t = Object.keys(acc).sort();
-  const col = name => t.some(k => acc[k][name]) ? t.map(k => acc[k][name] ? +(acc[k][name].s / acc[k][name].n).toFixed(3) : null) : null;
-  return { t, gen: col('generationPower'), load: col('loadsPower'), grid: col('gridConsumptionPower'), feedin: col('feedinPower') };
-}
-
-const kwh = a => a ? +(a.reduce((s, v) => s + Math.max(0, v || 0), 0) * 5 / 60).toFixed(2) : null; // kW em passos de 5 min
-
 module.exports = async (req, res) => {
   applyApiHeaders(res);
   if (!(await db.authOk(req, res))) return;
@@ -57,12 +26,39 @@ module.exports = async (req, res) => {
     const [b, e] = dayRangeMs(date, TZ);
     const r = await history(b, e);
     if (!r.ok) return res.status(502).json({ error: 'Serviço externo indisponível. Tente mais tarde.' });
-    const x = bucket(r.series);
+    const x = bucketDay(r.series, date, TZ);
     // sem medidor de consumo, estima-se a carga: produção + compra − injeção
-    if (!x.load && x.gen && x.grid && x.feedin) x.load = x.gen.map((g, i) => +((g || 0) + (x.grid[i] || 0) - (x.feedin[i] || 0)).toFixed(3));
+    let loadEstimated = false;
+    if (!x.load && x.gen && x.grid && x.feedin) {
+      loadEstimated = true;
+      x.load = x.gen.map((g, i) => {
+        if (g == null || x.grid[i] == null || x.feedin[i] == null) return null;
+        const v = +(g + x.grid[i] - x.feedin[i]).toFixed(3);
+        return v < 0 ? null : v; // negativo explícito como lacuna, sem clamp
+      });
+      const received = x.load.filter(v => v != null).length;
+      const comp = ['generationPower', 'gridConsumptionPower', 'feedinPower'].map(n => x.coverage[n]);
+      x.coverage.loadsPower = {
+        expected: x.t.length, received, estimated: true,
+        // Densidade da estimativa é a dos componentes, não só valores presentes.
+        complete: received === x.t.length && comp.every(c => c.complete),
+        componentDensity: comp.map(c => ({ aligned: c.aligned, expected: c.expected, complete: c.complete })),
+      };
+    }
+    const cov = x.coverage;
+    const incomplete = Object.entries(cov).filter(([, c]) => !c.complete).map(([n]) => n);
     return res.status(200).json({
-      date, partial: r.partial, t: x.t, gen: x.gen, load: x.load, grid: x.grid, feedin: x.feedin,
-      kwh: { gen: kwh(x.gen), load: kwh(x.load), grid: kwh(x.grid), feedin: kwh(x.feedin) },
+      date, partial: r.partial, t: x.t, tIso: x.tIso, dayHours: x.dayHours,
+      gen: x.gen, load: x.load, grid: x.grid, feedin: x.feedin,
+      loadEstimated, loadFormula: loadEstimated ? 'gen + grid - feedin (estimativa, não medição)' : null,
+      coverage: cov, invalid: x.invalid, duplicateAmbiguous: x.duplicateAmbiguous,
+      incompleteReason: incomplete.length ? `cobertura incompleta: ${incomplete.join(', ')}` : null,
+      kwh: {
+        gen: kwhComplete(x.gen, cov.generationPower.complete),
+        load: kwhComplete(x.load, cov.loadsPower.complete),
+        grid: kwhComplete(x.grid, cov.gridConsumptionPower.complete),
+        feedin: kwhComplete(x.feedin, cov.feedinPower.complete),
+      },
     });
   }
 
