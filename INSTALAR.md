@@ -137,6 +137,9 @@ O painel mostra sempre `API Fox: OK` ou `API Fox: ERRO — <motivo>`, e o mesmo 
   exportada é fundida sem apagar nem alterar entradas existentes
   (append-only), com as entradas vindas do ficheiro marcadas
   `imported: true` para não se confundirem com as geradas localmente.
+  A exportação inclui entradas de auditoria órfãs (fora do índice) e,
+  se alguma entrada do índice tiver perdido o valor, falha em vez de
+  entregar um histórico incompleto como se estivesse completo.
 - As faturas «manuais» antigas arquivadas pela migração aparecem na lista
   de apagadas recuperáveis e podem ser restauradas; restauradas ficam
   visíveis numa secção própria, fora dos cálculos e sem voltar a ser

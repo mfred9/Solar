@@ -8,13 +8,18 @@
 // N150-fix2 (N172 parcial): entradas importadas marcadas imported:true
 // (nunca passam por locais), instante futuro rejeitado, escrita NX
 // append-only e reparação de órfãs fora do índice.
+// N150-fix3 (N172 parcial, mutação): fusão por chave explícita sem
+// supressão por conteúdo (entrada distinta com o mesmo núcleo não é
+// descartada em silêncio), instante canónico (formato variante do
+// mesmo facto não duplica histórico) e export de integridade (órfãs
+// incluídas; membro sem valor falha fechado, nunca omitido).
 // Purga/retenção/encriptação/local: decisões do Fred (§18), não implementadas.
 const crypto = require('crypto');
 const db = require('../lib/db');
 const { applyApiHeaders } = require('../lib/headers');
 const { withLocks, DATA_LOCKS } = require('../lib/lock');
 const { putRecord, softDeleteRecord } = require('../lib/atomic');
-const { audit, auditEntries, auditCore, putAuditEntry } = require('../lib/audit');
+const { audit, auditEntries, auditState, auditCore, putAuditEntry } = require('../lib/audit');
 const { buildExport, verifyExport, canonical } = require('../lib/backup');
 const { validDate, validPeriod, isFuture } = require('../lib/dates');
 
@@ -38,7 +43,7 @@ async function collect(r) {
     data[c.name] = await rowsOf(r, c, c.index);
     if (c.trash) data[c.name].push(...await rowsOf(r, c, c.trash)); // apagados incluídos: restore no round-trip
   }
-  data.audit = await auditEntries(r);
+  data.audit = await auditEntries(r, { strict: true }); // incompleta: falha, não omite
   return data;
 }
 
@@ -121,11 +126,13 @@ function normalizeAudit(e) {
   // N172: proveniência forçada — entrada vinda de ficheiro fica sempre
   // marcada imported, mesmo que o ficheiro a apresente como local; só
   // audit() local cria entradas sem marca. Comparações usam o núcleo.
-  const core = { at: e.at, action: e.action, entity: e.entity, id: e.id };
+  // Instante canónico: o mesmo facto com formato variante (offset,
+  // sem milissegundos) é o mesmo núcleo, não uma entrada duplicada.
+  const core = { at: new Date(Date.parse(e.at)).toISOString(), action: e.action, entity: e.entity, id: e.id };
   const entry = { ...core, imported: true };
   // Backups antigos sem chave: chave determinística pelo conteúdo.
   const key = e.key || 'imp:' + crypto.createHash('sha256').update(canonical(core)).digest('hex').slice(0, 32);
-  return { key, entry, core };
+  return { key, entry, core, explicitKey: e.key !== undefined };
 }
 
 module.exports = async (req, res) => {
@@ -193,17 +200,20 @@ module.exports = async (req, res) => {
       // conflito; mesmo núcleo já visível é no-op (reimport do próprio
       // backup continua same, proveniência não cria conflito); órfã
       // (chave sem membro no índice) é reparada para voltar ao export.
-      const existingAudit = await auditEntries(r);
-      const existingContent = new Set(existingAudit.map(e => canonical(auditCore(e))));
-      const logKeys = new Set(existingAudit.map(e => e.key));
+      const state = await auditState(r);
+      const existingContent = new Set(state.entries.map(e => canonical(auditCore(e))));
       const auditPlan = [];
       for (const a of data.audit) {
         const ex = await r.get('audit:' + a.key);
         if (ex) {
           if (canonical(auditCore(ex)) !== canonical(a.core)) conflicts.push(`audit:${a.key}`);
-          else if (!logKeys.has(a.key)) auditPlan.push(a); // reparação de órfã
+          else if (!state.indexedKeys.has(a.key)) auditPlan.push(a); // reparação de órfã
         }
-        else if (!existingContent.has(canonical(a.core))) auditPlan.push(a);
+        // Chave explícita ausente funde sempre: entrada distinta com o
+        // mesmo núcleo de outra existente não é suprimida em silêncio.
+        // Só backups antigos sem chave deduplicam por conteúdo (a
+        // chave determinística não identifica a entrada original).
+        else if (a.explicitKey || !existingContent.has(canonical(a.core))) auditPlan.push(a);
       }
       if (conflicts.length)
         return res.status(409).json({ error: `Conflito com registos existentes (${conflicts.join(', ')}). Nada foi escrito.` });
