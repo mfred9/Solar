@@ -14,6 +14,7 @@ module.exports = async (req, res) => {
   if (!(await db.authOk(req, res))) return;
   try {
     const r = db.redis();
+    if (req.method !== 'GET' && !validate(req, res)) return; // inválido: 400 sem tocar Redis/lock
     if (req.method !== 'GET') return await withLock(r, 'lock:faturas', () => handle(req, res, r));
     return await handle(req, res, r);
   } catch (e) {
@@ -64,4 +65,22 @@ async function handle(req, res, r) {
       return res.status(200).json({ deleted: true });
     }
     return res.status(405).json({ error: 'Método não suportado.' });
+}
+
+function validate(req, res) {
+  if (req.method === 'DELETE') {
+    if (!DATE.test(req.query.ini || '')) { res.status(400).json({ error: 'Data inválida.' }); return false; }
+    return true;
+  }
+  if (req.method !== 'POST') return true;
+  const b = req.body || {};
+  if (!validPeriod(b.ini, b.fim, 400)) {
+    const campo = !validDate(b.ini) ? `ini: ${b.ini}` : !validDate(b.fim) ? `fim: ${b.fim}` : `ini/fim: ${b.ini} a ${b.fim}`;
+    res.status(400).json({ error: `Período inválido (${campo}).` }); return false;
+  }
+  for (const k of ['kwh', 'en', 'pot', 'tax', 'iva', 'total']) {
+    if (!money(b[k])) { res.status(400).json({ error: `Valor inválido em «${k}».` }); return false; }
+  }
+  if (!NF.test(b.nf || '')) { res.status(400).json({ error: 'Número de fatura inválido.' }); return false; }
+  return true;
 }
