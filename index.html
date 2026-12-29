@@ -2,7 +2,7 @@
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob: https://cdnjs.cloudflare.com https://cdn.sheetjs.com 'sha256-19iiDh90AMQskN1OTqUyBwinv4hRoGQpbqwPAI7+3Yw='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://cdnjs.cloudflare.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob: https://cdnjs.cloudflare.com https://cdn.sheetjs.com 'sha256-JJtROemvD4J33aMK2dJLycVyjmESZ/J5fAEjKSv8vME='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://cdnjs.cloudflare.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
@@ -480,6 +480,18 @@ function chartSummary(c) { try {
   }).join('; ');
   return `Resumo${unit ? ' (' + unit + ')' : ''}: ${period}${series}.`;
 } catch { return ''; } };
+function summarizeCanvas(id, chart) { const el = $('sum-' + id); if (el) el.textContent = chartSummary(chart); }
+function pushChart(id, chart) { charts.push(chart); summarizeCanvas(id, chart); }
+function destroyCharts() { charts.forEach(c => c.destroy()); charts = []; }
+const opt = { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true, title: { display: true, text: 'kWh' } } } };
+const kpis = list => $('kpis').innerHTML = list.map(([v, l, hint]) => `<div class="kpi"><b>${v}</b><span>${l}</span>${hint ? `<small>${hint}</small>` : ''}</div>`).join('');
+const HINT = {
+  prod: 'Energia gerada pelos painéis (medida pela Fox).',
+  casa: 'Tudo o que a casa gastou: produção + comprado à rede − injetado.',
+  auto: 'Parte da produção usada em casa. O resto foi injetado na rede.',
+  self: 'Parte do consumo coberta pelos painéis. O resto veio da rede.',
+  pico: 'Maior consumo vindo da rede num intervalo de 15 minutos.',
+};
 
 async function render() {
   const v = $('sel').value; if (!v) return;

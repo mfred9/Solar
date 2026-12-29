@@ -35,3 +35,10 @@ test('resumos todas séries, nomes acessíveis, erro fatura, live separadas', ()
   assert.match(html, /id="liveAssertive"[^>]*aria-live="assertive"/);
   assert.doesNotMatch(html, /setAttribute\('aria-live'/);
 });
+
+test('helpers gráficos presentes e cq1/cw1 ligados a resumo', () => {
+  for (const fn of ['summarizeCanvas', 'pushChart', 'destroyCharts']) assert.match(html, new RegExp('function ' + fn));
+  assert.match(html, /const opt =/); assert.match(html, /const kpis =/); assert.match(html, /const HINT =/);
+  assert.match(html, /setChart\('q', 'cq1'/); assert.match(html, /setChart\('pow', 'cw1'/);
+  assert.match(html, /summarizeCanvas\(canvas, sc\[key\]\)/);
+});
