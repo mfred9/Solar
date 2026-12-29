@@ -2,6 +2,7 @@
 const db = require('../lib/db');
 const { applyApiHeaders } = require('../lib/headers');
 const { foxHistory, foxGeneration } = require('../lib/fox');
+const { validDate, isFuture } = require('../lib/dates');
 
 const TZ = process.env.FOX_TZ || 'Europe/Lisbon';
 const VARS = ['generationPower', 'loadsPower', 'gridConsumptionPower', 'feedinPower'];
@@ -52,7 +53,7 @@ module.exports = async (req, res) => {
 
   if (a === 'day') {
     const date = String(req.query.date || '');
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(400).json({ error: 'Data inválida.' });
+    if (!validDate(date) || isFuture(date)) return res.status(400).json({ error: `Data inválida em «date»: ${date}.` });
     const [b, e] = dayRangeMs(date, TZ);
     const r = await history(b, e);
     if (!r.ok) return res.status(502).json({ error: 'Serviço externo indisponível. Tente mais tarde.' });

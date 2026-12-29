@@ -3,16 +3,17 @@
 const db = require('../lib/db');
 const { applyApiHeaders } = require('../lib/headers');
 const { foxReport } = require('../lib/fox');
+const { validFoxPeriod } = require('../lib/dates');
 
 module.exports = async (req, res) => {
   applyApiHeaders(res);
   if (!(await db.authOk(req, res))) return;
-  const year = parseInt(req.query.year, 10);
-  const month = req.query.month ? parseInt(req.query.month, 10) : undefined;
-  const day = req.query.day ? parseInt(req.query.day, 10) : undefined;
-  if (!(year >= 2015 && year <= 2100) || (month !== undefined && !(month >= 1 && month <= 12)) ||
-      (day !== undefined && (!month || !(day >= 1 && day <= 31)))) {
-    return res.status(400).json({ error: 'Parâmetros inválidos (year, month, day).' });
+  const int = v => /^\d+$/.test(String(v)) ? parseInt(v, 10) : NaN;
+  const year = int(req.query.year);
+  const month = req.query.month ? int(req.query.month) : undefined;
+  const day = req.query.day ? int(req.query.day) : undefined;
+  if (!validFoxPeriod(year, month, day)) {
+    return res.status(400).json({ error: `Parâmetros inválidos (year: ${req.query.year}, month: ${req.query.month}, day: ${req.query.day}).` });
   }
   const r = await foxReport(year, month, day);
   if (!r.ok) return res.status(502).json({ error: 'Serviço externo indisponível. Tente mais tarde.' });

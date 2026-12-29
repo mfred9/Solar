@@ -3,7 +3,7 @@
 const db = require('../lib/db');
 const { applyApiHeaders } = require('../lib/headers');
 
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const { validDate, validPeriod } = require('../lib/dates');
 const NF = /^[A-Za-z0-9.\/ -]{1,40}$/;
 const num = (v, max) => typeof v === 'number' && isFinite(v) && v >= 0 && v <= max;
 
@@ -22,11 +22,11 @@ module.exports = async (req, res) => {
 
     if (req.method === 'POST') {
       const b = req.body || {};
-      if (!NF.test(b.nf || '') || !DATE.test(b.data || '')) return res.status(400).json({ error: 'Número ou data da fatura inválidos.' });
+      if (!NF.test(b.nf || '') || !validDate(b.data)) return res.status(400).json({ error: `Número ou data da fatura inválidos (data: ${b.data}).` });
       if (!Array.isArray(b.lines) || !b.lines.length || b.lines.length > 60) return res.status(400).json({ error: 'Linhas inválidas.' });
       for (const l of b.lines) {
-        if (!l || !DATE.test(l.ini) || !DATE.test(l.fim) || l.fim < l.ini || !num(l.kwh, 1e6) || !num(l.p, 10) || !num(l.v, 1e5)) {
-          return res.status(400).json({ error: 'Há uma linha inválida (datas, kWh, preço ou valor).' });
+        if (!l || !validPeriod(l.ini, l.fim, 400) || !num(l.kwh, 1e6) || !num(l.p, 10) || !num(l.v, 1e5)) {
+          return res.status(400).json({ error: `Há uma linha inválida (ini: ${l && l.ini}, fim: ${l && l.fim}, kWh, preço ou valor).` });
         }
       }
       const others = (await all()).filter(f => f.nf !== b.nf);

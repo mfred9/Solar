@@ -26,6 +26,11 @@
       if (!r || !r[iD] || !r[iH]) continue;
       const [y, m, d] = String(r[iD]).split('/').map(Number);
       const [hh, mm] = String(r[iH]).split(':').map(Number);
+      const chk = new Date(Date.UTC(y, m - 1, d));
+      if (![y, m, d, hh, mm].every(Number.isInteger) || chk.getUTCFullYear() !== y ||
+          chk.getUTCMonth() !== m - 1 || chk.getUTCDate() !== d || hh < 0 || hh > 23 || mm < 0 || mm > 59) {
+        throw new Error(`Data/hora inválida no ficheiro: ${r[iD]} ${r[iH]}.`);
+      }
       // a hora no ficheiro é o FIM do intervalo (00:15 = 00:00–00:15); 00:00 pertence ao dia anterior
       const start = Date.UTC(y, m - 1, d, hh, mm) - 15 * 60000;
       const real = String(r[iC + 1]).trim() === 'Real' && String(r[iI + 1]).trim() === 'Real';

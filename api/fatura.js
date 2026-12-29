@@ -4,9 +4,9 @@ const db = require('../lib/db');
 const { applyApiHeaders } = require('../lib/headers');
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const { validDate, validPeriod } = require('../lib/dates');
 const NF = /^[A-Za-z0-9.\/ -]{0,40}$/;
 const money = v => typeof v === 'number' && isFinite(v) && v >= -100000 && v <= 100000;
-const days = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000) + 1;
 
 module.exports = async (req, res) => {
   applyApiHeaders(res);
@@ -28,8 +28,10 @@ module.exports = async (req, res) => {
 
     if (req.method === 'POST') {
       const b = req.body || {};
-      if (!DATE.test(b.ini) || !DATE.test(b.fim) || b.fim < b.ini || days(b.ini, b.fim) > 400) {
-        return res.status(400).json({ error: 'Período inválido.' });
+      // datas de fatura futuras: decisão pendente (N148 §18) — não rejeitar por futuro aqui.
+      if (!validPeriod(b.ini, b.fim, 400)) {
+        const campo = !validDate(b.ini) ? `ini: ${b.ini}` : !validDate(b.fim) ? `fim: ${b.fim}` : `ini/fim: ${b.ini} a ${b.fim}`;
+        return res.status(400).json({ error: `Período inválido (${campo}).` });
       }
       for (const k of ['kwh', 'en', 'pot', 'tax', 'iva', 'total']) {
         if (!money(b[k])) return res.status(400).json({ error: `Valor inválido em «${k}».` });

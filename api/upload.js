@@ -2,6 +2,7 @@
 // Chave de cada dia: eredes:day:AAAA-MM-DD  (gravar o mesmo dia outra vez não cria duplicados).
 const db = require('../lib/db');
 const { applyApiHeaders } = require('../lib/headers');
+const { validDate, isFuture } = require('../lib/dates');
 
 const OK_LENGTHS = [92, 96, 100]; // 96 intervalos de 15 min; 92/100 nos dias de mudança de hora
 const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
@@ -19,7 +20,8 @@ module.exports = async (req, res) => {
   const valid = [];
   for (const d of days) {
     const bad = (why) => out.rejected.push({ date: d && d.date, reason: why });
-    if (!d || !/^\d{4}-\d{2}-\d{2}$/.test(d.date)) { bad('data inválida'); continue; }
+    if (!d || !validDate(d.date)) { bad(`data inválida em «date»: ${d && d.date}`); continue; }
+    if (isFuture(d.date)) { bad(`data futura em «date»: ${d.date}`); continue; }
     if (!Array.isArray(d.c) || !Array.isArray(d.i) || d.c.length !== d.i.length) { bad('leituras inválidas'); continue; }
     if (!OK_LENGTHS.includes(d.c.length)) { bad(`dia incompleto (${d.c.length} leituras)`); continue; }
     const nums = [...d.c, ...d.i];
