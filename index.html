@@ -2,7 +2,7 @@
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob: https://cdnjs.cloudflare.com https://cdn.sheetjs.com 'sha256-+ivncjczG1Ts+T1DuzSmnwqMC77VR7opaFVbOiEcOp8='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://cdnjs.cloudflare.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob: https://cdnjs.cloudflare.com https://cdn.sheetjs.com 'sha256-OJ8hTPZHY/B7o+hZ/6LLRffs0tMDWuJbVkN5fG/AxFI='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://cdnjs.cloudflare.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
@@ -433,7 +433,14 @@ async function upload(files) {
 
 async function refresh(keepMsg) {
   try {
-    ALL = (await api('/api/data')).days;
+    // N154-1: sem parâmetros a API é limitada por omissão; a UI pede
+    // o histórico em páginas explícitas limitadas até hasMore acabar.
+    ALL = [];
+    for (let offset = 0; ; offset += 1000) {
+      const page = await api(`/api/data?limit=1000&offset=${offset}`);
+      ALL.push(...page.days);
+      if (!page.meta || !page.meta.hasMore) break;
+    }
     renderFat();
   } catch (e) { return showMsg(e.message); }
   if (!keepMsg) showMsg('');
@@ -1029,7 +1036,7 @@ async function loadPow() {
   if (!ALL.length) { $('wKpis').innerHTML = ''; return showMsg('Ainda não há dados da E-Redes. Adicione o Excel no separador Painel.', false, 'msgW'); }
   if (!FAT.length) { try { FAT = (await api('/api/fatura')).faturas; } catch (e) { /* o preço atual preenche-se à mão */ } }
   const cands = candidates(cur), th = [...new Set(cands.flatMap(p => [0.8, 0.9, 1].map(f => +(p * f).toFixed(3))))];
-  try { POW = await api('/api/potencia?t=' + th.join(',')); } catch (e) { return showMsg(e.message, false, 'msgW'); }
+  try { POW = await api(`/api/potencia?t=${th.join(',')}&from=${ALL[0].d}&to=${ALL[ALL.length - 1].d}`); } catch (e) { return showMsg(e.message, false, 'msgW'); }
   renderPow();
 }
 
