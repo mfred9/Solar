@@ -2,7 +2,7 @@
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-vR7aMej3buOOSPI9I0WxYSiC3fB2daFaYtAFZHFc4NI='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://cdnjs.cloudflare.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob: https://cdnjs.cloudflare.com https://cdn.sheetjs.com 'sha256-UF+SEHD0p7qZmHCMahJ3RBYTn4MDCf1pbMIheemOkog='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://cdnjs.cloudflare.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
@@ -274,14 +274,14 @@
     <button id="btnInstall" type="button" class="hide">Instalar</button>
   </div>
   <div class="row" style="margin-top:16px;justify-content:flex-end">
+    <button id="btnLogout" type="button">Terminar sessão</button>
     <button id="btnClose" type="button">Fechar</button>
     <button id="btnSave" type="button" class="primary">Guardar</button>
   </div>
 </dialog>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" integrity="sha512-r22gChDnGvBylk90+2e/ycr3RVrDi8DIOkIGNhJlKfuyQM4tIRAI062MaV8sfjQKYVGjOBaZBOA87z+IhZE9DA==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" integrity="sha512-AXreDm/maQt99+BKeuV5VUY8x0xBAZPX6OYenHRlRwG/C35PKcZ7GQXITTR8Zf3cLHeTfwVDLEMBBPf7laKtAA==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" integrity="sha512-CQBWl4fJHWbryGE+Pc7UAxWMUMNMWzWxF4SQo9CgkJIN1kx6djDQZjh3Y8SZ1d+6I+1zze6Z7kHXO7q3UyZAWw==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" integrity="sha512-q+4liFwdPC/bNdhUpZx6aXDx/h77yEQtn4I1slHydcbZK34nLaR3cAeYSJshoxIOq3mjEf7xJE8YWIUHMn+oCQ==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 <script src="version.js"></script>
 <script src="eredes.js"></script>
 <script src="fatura.js"></script>
@@ -310,6 +310,7 @@ $('btnSet').addEventListener('click', openSettings);
 $('btnClose').addEventListener('click', () => $('dlg').close());
 $('btnSave').addEventListener('click', async () => {
   const pw = $('pw').value;
+  if (!pw) { showMsg('Escreva a palavra-passe antes de guardar.', false); $('pw').focus(); return; }
   $('pw').value = '';
   try {
     const r = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-dash-request': '1' },
@@ -320,17 +321,35 @@ $('btnSave').addEventListener('click', async () => {
   $('dlg').close(); checkStatus(); refresh();
 });
 $('pw').addEventListener('keydown', e => { if (e.key === 'Enter') $('btnSave').click(); });
-// Worker do pdf.js com integridade verificada: fetch com SRI -> blob mesma
-// origem. CDN adulterado falha o fetch e o PDF não é lido.
-let pdfWorkerUrl = null;
-async function ensurePdfWorker() {
-  if (pdfWorkerUrl) return pdfWorkerUrl;
-  const r = await fetch('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js',
-    { integrity: 'sha512-BbrZ76UNZq5BhH7LL7pn9A4TKQpQeNCHOo65/akfelcIBbcVvYWOFQKPXIrykE3qZxYjmDX573oa4Ywsc7rpTw==', referrerPolicy: 'no-referrer' });
+$('btnLogout').addEventListener('click', async () => {
+  $('pw').value = '';
+  try {
+    const r = await fetch('/api/logout', { method: 'POST', headers: { 'x-dash-request': '1' } });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || 'Erro ' + r.status);
+  } catch (e) { showMsg(e.message, false); return; }
+  showMsg('Sessão terminada. A sessão foi revogada no servidor.', true);
+  checkStatus();
+});
+// pdf.js 6.5.438 (módulo) e worker: fetch com SRI -> blob mesma origem.
+// CDN adulterado falha o fetch e o PDF não é lido. A versão antiga tinha
+// CVE conhecido de execução de JS por PDF malicioso.
+let pdfLib = null;
+async function fetchBlob(url, integrity) {
+  const r = await fetch(url, { integrity, referrerPolicy: 'no-referrer' });
   if (!r.ok) throw new Error('Não consegui carregar o leitor de PDF (integridade/rede).');
-  pdfWorkerUrl = URL.createObjectURL(new Blob([await r.text()], { type: 'text/javascript' }));
-  pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
-  return pdfWorkerUrl;
+  return URL.createObjectURL(new Blob([await r.text()], { type: 'text/javascript' }));
+}
+async function ensurePdfLib() {
+  if (pdfLib) return pdfLib;
+  const main = await fetchBlob('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/6.5.438/pdf.min.mjs',
+    'sha512-/WiBJssf6ldE//ANZJUX+4cUV5Hnr9jL7pddDrXDPkdG6nfKnGTo36mCTTIkqeTjSFaU8Pf66awaI2qyd9s7OQ==');
+  const lib = await import(main);
+  lib.GlobalWorkerOptions.workerSrc = await fetchBlob(
+    'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/6.5.438/pdf.worker.min.mjs',
+    'sha512-8IC+z+jK6Isy+pdJkwooWZKNJEZixiwEsKbaoPRQzf57v2zQWWPeKqBNWCpDolbjr93LIS4UKmhQBSMxOHg7lg==');
+  pdfLib = lib;
+  return pdfLib;
 }
 $('sel').addEventListener('change', render);
 $('file').addEventListener('change', e => e.target.files.length && upload([...e.target.files]));
@@ -590,7 +609,7 @@ $('fCancel').addEventListener('click', () => { $('fForm').classList.add('hide');
 $('pdf').addEventListener('change', async e => {
   const file = e.target.files[0]; if (!file) return;
   try {
-    await ensurePdfWorker();
+    const pdfjsLib = await ensurePdfLib();
     const text = await Fatura.pdfToText(pdfjsLib, new Uint8Array(await file.arrayBuffer()));
     const p = Fatura.parseFatura(text);
     FIELDS.forEach(k => { $('f_' + k).value = p[k] == null ? '' : p[k]; });
@@ -796,7 +815,7 @@ $('xTable').addEventListener('click', async e => {
 $('xPdf').addEventListener('change', async e => {
   const file = e.target.files[0]; if (!file) return;
   try {
-    await ensurePdfWorker();
+    const pdfjsLib = await ensurePdfLib();
     const p = Fatura.parseExcedente(await Fatura.pdfToText(pdfjsLib, new Uint8Array(await file.arrayBuffer())));
     XNEW = p;
     $('xPrev').innerHTML = `<p style="margin:0 0 8px"><b>${esc(p.nf || '(sem número)')}</b> de ${p.data ? fmtD(p.data) : '–'}</p>` +

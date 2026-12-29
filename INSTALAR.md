@@ -37,9 +37,10 @@ Crie um repositório (pode ser privado) e envie **todos** os ficheiros acima, ma
 | `FOX_API_KEY` | chave da FoxESS Cloud (Perfil → API Management) |
 | `FOX_SN` | número de série do inversor |
 | `DASH_PASSWORD` | palavra-passe à sua escolha (obrigatória; sem ela as APIs recusam tudo). Mudar o valor termina todas as sessões |
+| `DASH_SESSION_SECRET` | segredo de sessão independente da palavra-passe (obrigatório, mínimo 32 caracteres aleatórios; sem ele as APIs recusam tudo). Gere um valor aleatório longo — por exemplo `openssl rand -base64 48` — e guarde-o só na Vercel. Mudar o valor termina todas as sessões. **Quem já tinha o painel instalado tem de acrescentar esta variável antes do redeploy**, senão o login fica indisponível |
 | `DASH_SESSION_TTL_SECONDS` | opcional: duração da sessão em segundos (omissão 28800 = 8 h) |
 | `DASH_REMEMBER_TTL_SECONDS` | opcional: duração com «Lembrar neste dispositivo» (omissão 2592000 = 30 dias) |
-| `DASH_AUTH_MAX_FAILURES` / `DASH_AUTH_WINDOW_SECONDS` | opcional: falhas de login por IP+rota antes de bloquear / janela (omissão 10 / 900) |
+| `DASH_AUTH_MAX_FAILURES` / `DASH_AUTH_WINDOW_SECONDS` | opcional: tentativas de login por IP (todas as rotas partilham o limite) antes de bloquear / janela (omissão 10 / 900) |
 | `DASH_AUTH_LOCK_BASE_SECONDS` / `DASH_AUTH_LOCK_MAX_SECONDS` | opcional: bloqueio progressivo inicial / teto (omissão 60 / 3600) |
 
 ## 4. Base de dados

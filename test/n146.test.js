@@ -7,7 +7,8 @@ const crypto = require('node:crypto');
 const auth = require('../lib/auth');
 
 const PW = 'palavra-passe-sintetica-de-teste';
-const env = { DASH_PASSWORD: PW, DASH_AUTH_MAX_FAILURES: '3', DASH_AUTH_LOCK_BASE_SECONDS: '60', DASH_AUTH_LOCK_MAX_SECONDS: '3600' };
+const SECRET = 'segredo-de-sessao-sintetico-com-mais-de-32-caracteres';
+const env = { DASH_PASSWORD: PW, DASH_SESSION_SECRET: SECRET, DASH_AUTH_MAX_FAILURES: '3', DASH_AUTH_LOCK_BASE_SECONDS: '60', DASH_AUTH_LOCK_MAX_SECONDS: '3600' };
 
 function fakeStore() {
   const m = new Map();
@@ -59,12 +60,13 @@ test('lembrar só alarga a sessão; expiração e rotação invalidam', async ()
   const res = fakeRes();
   await a.login(req({ method: 'POST', url: '/api/login', body: { password: PW, remember: true } }), res);
   assert.ok(res.body.sessionTtlSeconds > auth.DEFAULTS.sessionTtlSeconds);
-  const { token } = auth.issueSession(PW, 60, 1_700_000_000_000);
-  assert.equal(auth.verifySession(token, PW, 1_700_000_000_000 + 59_000), true);
-  assert.equal(auth.verifySession(token, PW, 1_700_000_000_000 + 61_000), false); // expirada
-  assert.equal(auth.verifySession(token, 'outra-palavra-sintetica', 1_700_000_000_000), false); // rotação revoga
-  assert.equal(auth.verifySession(token + 'x', PW, 1_700_000_000_000), false); // adulterada
-  assert.equal(auth.verifySession('lixo', PW), false);
+  const { token } = auth.issueSession(SECRET, PW, 60, 1_700_000_000_000);
+  assert.equal(auth.verifySession(token, SECRET, PW, 1_700_000_000_000 + 59_000), true);
+  assert.equal(auth.verifySession(token, SECRET, PW, 1_700_000_000_000 + 61_000), false); // expirada
+  assert.equal(auth.verifySession(token, SECRET, 'outra-palavra-sintetica', 1_700_000_000_000), false); // rotação da palavra-passe revoga
+  assert.equal(auth.verifySession(token, 'outro-segredo-sintetico-com-mais-de-32-caracteres', PW, 1_700_000_000_000), false); // rotação do segredo revoga
+  assert.equal(auth.verifySession(token + 'x', SECRET, PW, 1_700_000_000_000), false); // adulterada
+  assert.equal(auth.verifySession('lixo', SECRET, PW), false);
 });
 
 test('força bruta simulada: fronteira exata bloqueia 429 progressivo, sem bloquear para sempre', async () => {
@@ -78,7 +80,7 @@ test('força bruta simulada: fronteira exata bloqueia 429 progressivo, sem bloqu
   const r4 = fakeRes();
   assert.equal(await a.login(req({ method: 'POST', url: '/api/login', body: { password: PW } }), r4), false);
   assert.equal(r4.statusCode, 429);
-  // outro IP não é afetado; outra rota também não
+  // outro IP não é afetado
   const r5 = fakeRes();
   assert.equal(await a.login(req({ method: 'POST', url: '/api/login', headers: { 'x-real-ip': '203.0.113.8' }, body: { password: PW } }), r5), true);
   // depois do bloqueio expira e o login normal volta; novo bloqueio duplica
@@ -105,7 +107,7 @@ test('sucesso limpa contador; sem credencial não conta; fail-closed sem env/sto
 
 test('cookie em escrita exige header próprio (CSRF); GET não', async () => {
   const { a } = makeAuth();
-  const { token } = auth.issueSession(PW, 3600, 1_700_000_000_000);
+  const { token } = auth.issueSession(SECRET, PW, 3600, 1_700_000_000_000);
   const cookie = 'dash_session=' + token;
   assert.equal(await a.authOk(req({ headers: { cookie } }), fakeRes()), true);
   const post = fakeRes();
@@ -119,13 +121,15 @@ test('browser: sem palavra-passe persistida, opt-in antigo apagado, SRI/CSP/work
   assert.ok(!/localStorage\.setItem\('pw'|sessionStorage\.setItem\('pw'|localStorage\.getItem\('pw'\)/.test(html));
   assert.match(html, /localStorage\.removeItem\('pw'\)/);
   assert.ok(!html.includes('x-dash-password'));
-  const scripts = [...html.matchAll(/<script src="(https:\/\/cdnjs[^"]+)"([^>]*)><\/script>/g)];
-  assert.equal(scripts.length, 3);
+  const scripts = [...html.matchAll(/<script src="(https:\/\/(?:cdnjs|cdn\.sheetjs)[^"]+)"([^>]*)><\/script>/g)];
+  assert.equal(scripts.length, 2);
   for (const [, , attrs] of scripts) {
     assert.match(attrs, /integrity="sha512-[A-Za-z0-9+/=]+"/);
     assert.match(attrs, /crossorigin="anonymous"/);
   }
-  assert.match(html, /fetch\('https:\/\/cdnjs\.cloudflare\.com\/ajax\/libs\/pdf\.js\/3\.11\.174\/pdf\.worker\.min\.js',\s*\{ integrity: 'sha512-/);
+  assert.match(html, /pdf\.js\/6\.5\.438\/pdf\.min\.mjs',\s*'sha512-/);
+  assert.match(html, /pdf\.js\/6\.5\.438\/pdf\.worker\.min\.mjs',\s*'sha512-/);
+  assert.ok(!html.includes('0.18.5') && !html.includes('3.11.174'));
   assert.ok(!html.includes("workerSrc = 'https://"));
   const csp = html.match(/Content-Security-Policy" content="([^"]+)"/)[1];
   assert.match(csp, /object-src 'none'/);
