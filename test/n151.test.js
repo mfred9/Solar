@@ -97,14 +97,32 @@ test('API day: carga estimada rotulada, negativo vira lacuna, fronteira', async 
   assert.ok(body.incompleteReason);
 });
 
-test('duplicado ordenado por timestamp ingénuo e ambíguo fora dos buckets', () => {
+test('duplicado exato mesma passagem não assume segunda; só recuo prova', () => {
   const sorted = bucketDay({ generationPower: [
     { t: '2026-10-25 01:00', v: 1 }, { t: '2026-10-25 01:00', v: 3 },
     { t: '2026-10-25 01:05', v: 1 }, { t: '2026-10-25 01:05', v: 3 },
   ] }, '2026-10-25', TZ);
-  const idx = sorted.t.map((t, i) => t === '01:00' ? i : -1).filter(i => i >= 0);
-  assert.equal(sorted.gen[idx[0]], 1); assert.equal(sorted.gen[idx[1]], 3);
+  assert.equal(sorted.duplicateAmbiguous, true);
+  assert.equal(sorted.gen, null); // ambíguos fora dos buckets
+  const chrono = bucketDay({ generationPower: [
+    { t: '2026-10-25 01:00', v: 1 }, { t: '2026-10-25 01:05', v: 1 },
+    { t: '2026-10-25 01:00', v: 3 }, { t: '2026-10-25 01:05', v: 3 },
+  ] }, '2026-10-25', TZ);
+  const idx = chrono.t.map((t, i) => t === '01:00' ? i : -1).filter(i => i >= 0);
+  assert.equal(chrono.gen[idx[0]], 1); assert.equal(chrono.gen[idx[1]], 3);
   const amb = bucketDay({ generationPower: pts('2026-10-25', ['01:00']) }, '2026-10-25', TZ);
   assert.equal(amb.duplicateAmbiguous, true);
   assert.equal(amb.gen, null);
+});
+
+test('fronteiras, nulls e regressão dia normal', () => {
+  const x = bucketDay({ generationPower: [
+    { t: '2026-06-15 00:00', v: 1 }, { t: '2026-06-15 23:55', v: 2 },
+    { t: '2026-06-15 12:00', v: null }, { t: '2026-06-16 00:00', v: 9 },
+  ] }, '2026-06-15', TZ);
+  assert.equal(x.t.length, 288); assert.equal(x.dayHours, 24);
+  assert.equal(x.gen[0], 1); assert.equal(x.gen[287], 2);
+  assert.equal(x.invalid.length, 2);
+  assert.equal(x.coverage.generationPower.complete, false);
+  assert.equal(kwhComplete(x.gen, x.coverage.generationPower.complete), null);
 });
