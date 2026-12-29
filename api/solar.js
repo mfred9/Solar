@@ -31,7 +31,11 @@ module.exports = async (req, res) => {
     let loadEstimated = false;
     if (!x.load && x.gen && x.grid && x.feedin) {
       loadEstimated = true;
-      x.load = x.gen.map((g, i) => (g == null || x.grid[i] == null || x.feedin[i] == null) ? null : +(g + x.grid[i] - x.feedin[i]).toFixed(3));
+      x.load = x.gen.map((g, i) => {
+        if (g == null || x.grid[i] == null || x.feedin[i] == null) return null;
+        const v = +(g + x.grid[i] - x.feedin[i]).toFixed(3);
+        return v < 0 ? null : v; // negativo explícito como lacuna, sem clamp
+      });
       const received = x.load.filter(v => v != null).length;
       x.coverage.loadsPower = { expected: x.t.length, received, complete: received === x.t.length, estimated: true };
     }
@@ -41,7 +45,7 @@ module.exports = async (req, res) => {
       date, partial: r.partial, t: x.t, tIso: x.tIso, dayHours: x.dayHours,
       gen: x.gen, load: x.load, grid: x.grid, feedin: x.feedin,
       loadEstimated, loadFormula: loadEstimated ? 'gen + grid - feedin (estimativa, não medição)' : null,
-      coverage: cov, invalid: x.invalid,
+      coverage: cov, invalid: x.invalid, duplicateAmbiguous: x.duplicateAmbiguous,
       incompleteReason: incomplete.length ? `cobertura incompleta: ${incomplete.join(', ')}` : null,
       kwh: {
         gen: kwhComplete(x.gen, cov.generationPower.complete),

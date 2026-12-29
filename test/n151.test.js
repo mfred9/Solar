@@ -31,7 +31,7 @@ test('lacuna/null cobertura e kwh incompleto null, completo soma', () => {
   const x = bucketDay({ generationPower: pts('2026-06-15', ['00:00', '00:10']) }, '2026-06-15', TZ);
   assert.equal(x.t.length, 288);
   assert.equal(x.gen[1], null);
-  assert.deepEqual(x.coverage.generationPower, { expected: 288, received: 2, complete: false });
+  assert.equal(x.coverage.generationPower.expected, 288); assert.equal(x.coverage.generationPower.received, 2); assert.equal(x.coverage.generationPower.complete, false);
   assert.equal(kwhComplete(x.gen, false), null);
   assert.equal(kwhComplete(Array(288).fill(1), true), 24);
 });
@@ -48,4 +48,47 @@ test('N174 outono minuto a minuto segunda passagem; N175 inválidos não contam 
   }
   assert.equal(x.invalid.length, 2);
   assert.equal(x.coverage.generationPower.received, 6);
+});
+
+test('N174b data do ponto, ambiguidade duplicada, densidade e kWh sem clamp', () => {
+  const wrong = bucketDay({ generationPower: [{ t: '2026-06-16 00:00', v: 1 }, { t: '2026-06-15 23:59', v: 2 }] }, '2026-06-15', TZ);
+  assert.equal(wrong.invalid.length, 1); assert.match(wrong.invalid[0].reason, /data do ponto/);
+  assert.equal(wrong.gen[287], 2);
+  const amb = bucketDay({ generationPower: pts('2026-10-25', ['00:55', '01:00', '02:00']) }, '2026-10-25', TZ);
+  assert.equal(amb.duplicateAmbiguous, true);
+  assert.equal(amb.coverage.generationPower.complete, false);
+  // Um ponto por bucket não é cobertura completa (densidade real).
+  const sparse = bucketDay({ generationPower: expectedBuckets('2026-06-15', TZ).map(b => ({ t: `2026-06-15 ${b.t}`, v: 1 })) }, '2026-06-15', TZ);
+  assert.equal(sparse.coverage.generationPower.received, 288);
+  assert.equal(sparse.coverage.generationPower.minDensity, 1);
+  assert.equal(sparse.coverage.generationPower.complete, false);
+  assert.equal(kwhComplete([1, -1], true), null);
+  assert.equal(kwhComplete([1, NaN], true), null);
+});
+
+test('API day: carga estimada rotulada, negativo vira lacuna, fronteira', async () => {
+  const Module = require('node:module');
+  const orig = Module._load;
+  const series = {
+    generationPower: [{ t: '2026-06-15 00:00', v: 1 }, { t: '2026-06-15 00:05', v: 0 }],
+    gridConsumptionPower: [{ t: '2026-06-15 00:00', v: 0.5 }, { t: '2026-06-15 00:05', v: 0 }],
+    feedinPower: [{ t: '2026-06-15 00:00', v: 0.2 }, { t: '2026-06-15 00:05', v: 1 }],
+  };
+  Module._load = function (req, ...a) {
+    if (req.endsWith('lib/db')) return { authOk: async () => true };
+    if (req.endsWith('lib/fox')) return { foxHistory: async () => ({ ok: true, series }), foxGeneration: async () => ({}) };
+    return orig.call(this, req, ...a);
+  };
+  delete require.cache[require.resolve('../api/solar')];
+  const handler = require('../api/solar');
+  Module._load = orig;
+  let body; const res = { setHeader() {}, status(c) { this.c = c; return this; }, json(b) { body = b; return this; } };
+  await handler({ query: { action: 'day', date: '2026-06-15' } }, res);
+  assert.equal(res.c, 200);
+  assert.equal(body.loadEstimated, true);
+  assert.match(body.loadFormula, /estimativa/);
+  assert.equal(body.load[0], 1.3);
+  assert.equal(body.load[1], null); // negativo sem clamp
+  assert.equal(body.kwh.load, null);
+  assert.ok(body.incompleteReason);
 });
