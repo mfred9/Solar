@@ -36,7 +36,16 @@ Crie um repositório (pode ser privado) e envie **todos** os ficheiros acima, ma
 |---|---|
 | `FOX_API_KEY` | chave da FoxESS Cloud (Perfil → API Management) |
 | `FOX_SN` | número de série do inversor |
-| `DASH_PASSWORD` | palavra-passe à sua escolha (recomendado; protege dados e uploads) |
+| `DASH_PASSWORD` | palavra-passe à sua escolha (obrigatória; sem ela as APIs recusam tudo). Mudar o valor termina todas as sessões |
+| `DASH_SESSION_SECRET` | segredo de sessão independente da palavra-passe (obrigatório, mínimo 32 caracteres aleatórios; sem ele as APIs recusam tudo). Gere um valor aleatório longo — por exemplo `openssl rand -base64 48` — e guarde-o só na Vercel. Mudar o valor termina todas as sessões. **Quem já tinha o painel instalado tem de acrescentar esta variável antes do redeploy**, senão o login fica indisponível |
+| `DASH_SESSION_TTL_SECONDS` | opcional: duração da sessão em segundos (omissão 28800 = 8 h) |
+| `DASH_REMEMBER_TTL_SECONDS` | opcional: duração com «Lembrar neste dispositivo» (omissão 2592000 = 30 dias) |
+| `DASH_AUTH_MAX_FAILURES` / `DASH_AUTH_WINDOW_SECONDS` | opcional: tentativas de login por IP (todas as rotas partilham o limite) antes de bloquear / janela (omissão 10 / 900) |
+| `DASH_AUTH_LOCK_BASE_SECONDS` / `DASH_AUTH_LOCK_MAX_SECONDS` | opcional: bloqueio progressivo inicial / teto (omissão 60 / 3600) |
+| `FOX_TIMEOUT_MS` / `FOX_RETRIES` | opcional: timeout por chamada Fox e repetições em timeout/rede/HTTP 5xx/429 (mesmo com corpo JSON) (omissão 8000 ms / 1; as chamadas Fox são só leituras) |
+| `STATUS_CACHE_TTL_MS` | opcional: cache do estado DB/Fox no topo do painel (omissão 60000 ms; cache vem rotulada com a idade no texto e qualquer alteração — upload, fatura, excedente, import, apagar/restaurar, migração — invalida-a de imediato) |
+| `DATA_PAGE_MAX` / `POTENCIA_K_MAX` | opcional: teto de página de `/api/data` (também quando só vem `offset`) e de top-K de `/api/potencia` (omissão 1000 / 50) |
+| `DATA_DEFAULT_DAYS` / `DATA_DEFAULT_LIMIT` / `POTENCIA_DEFAULT_DAYS` | opcional: sem parâmetros, `/api/data` e `/api/potencia` são limitados por omissão aos últimos dias/página indicados, nunca varrem o histórico todo (omissão 366 / 366 / 366; histórico completo só com `from`/`to` ou paginação explícitos, como a UI faz) |
 
 ## 4. Base de dados
 *Project → Storage → Create Database* → **Upstash (Redis)** → plano gratuito, região na Europa → ligar ao projeto.
@@ -46,9 +55,10 @@ A Vercel acrescenta sozinha as variáveis de ligação (`KV_REST_API_URL` e `KV_
 *Deployments → ⋯ → Redeploy*, para as variáveis passarem a valer.
 
 ## 6. Primeiro uso
-1. Abra o site, clique em **⚙ Definições**, escreva a palavra-passe e carregue em Guardar (opcionalmente «Lembrar neste dispositivo»). Se o painel responder «Palavra-passe inválida», as Definições abrem sozinhas.
+1. Abra o site, clique em **⚙ Definições**, escreva a palavra-passe e carregue em Guardar (opcionalmente «Lembrar neste dispositivo», que só alarga a sessão — a palavra-passe nunca fica guardada no browser). Se o painel responder «Palavra-passe inválida», as Definições abrem sozinhas.
 2. Em «Adicionar Excel(s)», escolha o ficheiro (ou vários, ou um com vários meses).
 3. Aparece um resumo, por exemplo: `300 dias novos · 0 já existiam · 0 atualizados · 0 mantidos · 1 rejeitado`.
+   Dias com valores inválidos, duplicados ou lacunas são rejeitados e listados com o motivo (nunca convertidos em zeros); o ficheiro tem de trazer as colunas «Data», «Hora», «Consumo medido», «Injeção na rede medida» e «Estado».
 4. Escolha em «Ver» um mês ou o ano completo.
 
 ## Separador «Solar» (só API da Fox)
@@ -114,3 +124,44 @@ O painel mostra sempre `API Fox: OK` ou `API Fox: ERRO — <motivo>`, e o mesmo 
 - *«Palavra-passe inválida»* → confirme `DASH_PASSWORD`, escreva-a em ⚙ Definições e carregue em Guardar.
 - *«A Fox devolveu um erro»* → confirme `FOX_API_KEY` e `FOX_SN`; copie aqui o código de erro (`errno`) que aparece.
 - Para testar a base de dados: abra `/api/data` no browser (com palavra-passe definida dará erro 401; sem ela deve mostrar `{"days":[...]}`).
+
+## Backup e eliminação recuperável (N150)
+
+- Definições → «Exportar backup JSON»: exportação completa (faturas, excedentes,
+  dias E-Redes e auditoria, incluindo apagados) com schema/versão/checksum.
+  O ficheiro não vai encriptado — guarde-o em local seguro (decisão pendente).
+- Apagar fatura/excedente é soft-delete recuperável: os apagados aparecem
+  nos separadores «Faturas»/«Poupança» com botão «Restaurar» (confirmação
+  manual) e nas APIs (`deleted` no GET; restore por
+  `POST /api/fatura?action=restore` / `POST /api/excedente?action=restore`);
+  não há purga automática enquanto a retenção não for decidida.
+- Reimportar: `POST /api/backup` com o JSON exportado (idempotente; conflito
+  com registo diferente devolve 409 sem escrever nada). O import valida cada
+  registo como nas APIs, rejeita duplicados diferentes/sobreposições dentro
+  do ficheiro e corre sob os mesmos locks das escritas; a auditoria
+  exportada é fundida sem apagar nem alterar entradas existentes
+  (append-only), com as entradas vindas do ficheiro marcadas
+  `imported: true` para não se confundirem com as geradas localmente.
+  A exportação inclui entradas de auditoria órfãs (fora do índice) e,
+  se alguma entrada do índice tiver perdido o valor, falha em vez de
+  entregar um histórico incompleto como se estivesse completo. Se uma
+  escrita falhar entre os dados e a auditoria (erro visível), repetir
+  a mesma operação repara a auditoria em falta, uma só vez. Cada
+  operação tem um identificador único na intenção de auditoria, por
+  isso operações distintas sobre o mesmo registo (ex.: apagar,
+  restaurar e apagar outra vez) têm entradas distintas e nenhuma
+  consome a intenção pendente de outra.
+- As faturas «manuais» antigas arquivadas pela migração aparecem na lista
+  de apagadas recuperáveis e podem ser restauradas; restauradas ficam
+  visíveis numa secção própria, fora dos cálculos e sem voltar a ser
+  arquivadas pela migração.
+
+## Testes, restore e rollback (N156)
+
+Instalação pelo lockfile: `npm ci` e comando único `npm run check`
+(verificação offline de lockfile com hashes fixados/CDN+SRI/sintaxe/README
++ testes em test/ com fixtures sintéticas e Redis falso, sem rede nem
+dados reais; o check não prova `npm ci` nem serviços reais). Backup,
+restore (import idempotente, conflito 409 sem sobrescrever) e rollback
+(só código; dados em Redis não fazem rollback e o procedimento ainda não
+foi testado de ponta a ponta): ver limites em [README.md](README.md).
