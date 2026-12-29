@@ -105,8 +105,11 @@
       const q = line.match(/(\d[\d.]*,\d{2})(?!\d)(?!\s*[€%])/);
       if (dates.length >= 2 && !(realDate(dates[0]) && realDate(dates[1]))) {
         x.avisos.push(`Linha com datas inválidas: ${dates[0]} a ${dates[1]} (ignorada).`);
+      } else if (dates.length >= 2 && dates[1] < dates[0]) {
+        // Período invertido (N165): nunca ordenar silenciosamente.
+        x.avisos.push(`Linha com período invertido: ${dates[0]} a ${dates[1]} (ignorada).`);
       } else if (dates.length >= 2 && amounts.length >= 2 && q) {
-        const d = dates.slice(0, 2).sort(), kwh = pt(q[1]);
+        const d = dates.slice(0, 2), kwh = pt(q[1]);
         const price = Math.min(...amounts), value = Math.max(...amounts);
         x.lines.push({ ini: d[0], fim: d[1], kwh, p: price, v: value });
         if (Math.abs(kwh * price - value) > Math.max(0.02, kwh * 0.0051)) x.avisos.push(`Linha ${d[0]} a ${d[1]}: kWh × preço (${money(kwh * price)}) não bate com o valor (${money(value)}).`);

@@ -3,7 +3,7 @@
 const db = require('../lib/db');
 const { applyApiHeaders } = require('../lib/headers');
 const { foxReport } = require('../lib/fox');
-const { validYmd, todayLisbon } = require('../lib/dates');
+const { validFoxPeriod } = require('../lib/dates');
 
 module.exports = async (req, res) => {
   applyApiHeaders(res);
@@ -12,8 +12,7 @@ module.exports = async (req, res) => {
   const year = int(req.query.year);
   const month = req.query.month ? int(req.query.month) : undefined;
   const day = req.query.day ? int(req.query.day) : undefined;
-  const ini = `${year}-${String(month || 1).padStart(2, '0')}-${String(day || 1).padStart(2, '0')}`;
-  if (!(year >= 2015 && year <= 2100) || !validYmd(year, month, day) || ini > todayLisbon()) {
+  if (!validFoxPeriod(year, month, day)) {
     return res.status(400).json({ error: `Parâmetros inválidos (year: ${req.query.year}, month: ${req.query.month}, day: ${req.query.day}).` });
   }
   const r = await foxReport(year, month, day);
