@@ -141,7 +141,11 @@ O painel mostra sempre `API Fox: OK` ou `API Fox: ERRO — <motivo>`, e o mesmo 
   se alguma entrada do índice tiver perdido o valor, falha em vez de
   entregar um histórico incompleto como se estivesse completo. Se uma
   escrita falhar entre os dados e a auditoria (erro visível), repetir
-  a mesma operação repara a auditoria em falta, uma só vez.
+  a mesma operação repara a auditoria em falta, uma só vez. Cada
+  operação tem um identificador único na intenção de auditoria, por
+  isso operações distintas sobre o mesmo registo (ex.: apagar,
+  restaurar e apagar outra vez) têm entradas distintas e nenhuma
+  consome a intenção pendente de outra.
 - As faturas «manuais» antigas arquivadas pela migração aparecem na lista
   de apagadas recuperáveis e podem ser restauradas; restauradas ficam
   visíveis numa secção própria, fora dos cálculos e sem voltar a ser
