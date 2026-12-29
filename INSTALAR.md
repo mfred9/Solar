@@ -155,3 +155,13 @@ O painel mostra sempre `API Fox: OK` ou `API Fox: ERRO — <motivo>`, e o mesmo 
   de apagadas recuperáveis e podem ser restauradas; restauradas ficam
   visíveis numa secção própria, fora dos cálculos e sem voltar a ser
   arquivadas pela migração.
+
+## Testes, restore e rollback (N156)
+
+Instalação pelo lockfile: `npm ci` e comando único `npm run check`
+(verificação offline de lockfile com hashes fixados/CDN+SRI/sintaxe/README
++ testes em test/ com fixtures sintéticas e Redis falso, sem rede nem
+dados reais; o check não prova `npm ci` nem serviços reais). Backup,
+restore (import idempotente, conflito 409 sem sobrescrever) e rollback
+(só código; dados em Redis não fazem rollback e o procedimento ainda não
+foi testado de ponta a ponta): ver limites em [README.md](README.md).
