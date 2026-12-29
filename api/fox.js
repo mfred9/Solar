@@ -15,7 +15,6 @@ module.exports = async (req, res) => {
     return res.status(400).json({ error: 'Parâmetros inválidos (year, month, day).' });
   }
   const r = await foxReport(year, month, day);
-  if (!r.ok) return res.status(502).json({ error: r.error, errno: r.errno });
-  res.setHeader('Cache-Control', 'private, max-age=300');
-  return res.status(200).json({ year, month, day, ...r.data });
+  if (!r.ok) return res.status(502).json({ error: 'Serviço externo indisponível. Tente mais tarde.' });
+    return res.status(200).json({ year, month, day, ...r.data });
 };

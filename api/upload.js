@@ -45,6 +45,6 @@ module.exports = async (req, res) => {
     if (writes) await pipe.exec(); // um pipeline vazio dá erro («Pipeline is empty») quando todos os dias já existem
     return res.status(200).json(out);
   } catch (e) {
-    return res.status(500).json({ error: e.message });
+    return res.status(500).json({ error: 'Erro interno. Tente mais tarde.' });
   }
 };

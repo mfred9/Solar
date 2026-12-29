@@ -29,13 +29,12 @@ module.exports = async (req, res) => {
       });
     }
     peaks.sort((a, b) => b.kw - a.kw);
-    res.setHeader('Cache-Control', 'no-store');
-    return res.status(200).json({
+        return res.status(200).json({
       readings, days: dates.length,
       peaks: peaks.slice(0, 10),
       thresholds: th.map((t, j) => ({ kw: t, count: cnt[j].count, days: cnt[j].days.size })),
     });
   } catch (e) {
-    return res.status(500).json({ error: e.message });
+    return res.status(500).json({ error: 'Erro interno. Tente mais tarde.' });
   }
 };

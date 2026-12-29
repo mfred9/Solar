@@ -63,3 +63,15 @@ test('página: dependências permitidas mínimas, sem iframe/object, script sem 
   assert.match(html, /pdf\.min\.mjs/); assert.match(html, /chart\.umd\.min\.js/);
   assert.match(html, /worker-src 'self' blob:/);
 });
+
+test('todas as APIs aplicam headers; sem erro interno nem cache privada', () => {
+  const dir = path.join(__dirname, '..', 'api');
+  const files = fs.readdirSync(dir).filter(f => f.endsWith('.js')).sort();
+  assert.deepEqual(files, ['data.js','excedente.js','fatura.js','fox.js','login.js','logout.js','potencia.js','solar.js','status.js','upload.js']);
+  for (const f of files) {
+    const s = fs.readFileSync(path.join(dir, f), 'utf8');
+    assert.match(s, /applyApiHeaders\(res\)/, f);
+    assert.ok(!/error: e\.message|error: r\.error|text: e\.message|text: r\.error/.test(s), f);
+    assert.ok(!/Cache-Control.*private/.test(s), f);
+  }
+});

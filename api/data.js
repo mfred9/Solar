@@ -3,6 +3,7 @@ const db = require('../lib/db');
 const { applyApiHeaders } = require('../lib/headers');
 
 module.exports = async (req, res) => {
+  applyApiHeaders(res);
   if (!(await db.authOk(req, res))) return;
   try {
     const r = db.redis();

@@ -53,6 +53,6 @@ module.exports = async (req, res) => {
     }
     return res.status(405).json({ error: 'Método não suportado.' });
   } catch (e) {
-    return res.status(500).json({ error: e.message });
+    return res.status(500).json({ error: 'Erro interno. Tente mais tarde.' });
   }
 };
