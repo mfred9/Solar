@@ -2,7 +2,7 @@
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob: https://cdnjs.cloudflare.com https://cdn.sheetjs.com 'sha256-33aWUpddpZfibcIGudarCDCWrtHr399LqeaHhjQYf54='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://cdnjs.cloudflare.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob: https://cdnjs.cloudflare.com https://cdn.sheetjs.com 'sha256-C3/chhBQJQNff19h4j77KDBAdlRnLqushgJltnbEogQ='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://cdnjs.cloudflare.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
@@ -399,6 +399,7 @@ async function upload(files) {
     try {
       const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' });
       const days = parseEredes(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true }));
+      tot.rejected.push(...(days.rejected || [])); // dias rejeitados pelo parser, com motivo
       for (let k = 0; k < days.length; k += 31) {
         showMsg(`A enviar ${f.name}… ${Math.min(k + 31, days.length)}/${days.length} dias`);
         try { // um grupo que falhe não impede os seguintes
