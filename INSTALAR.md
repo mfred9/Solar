@@ -42,9 +42,9 @@ Crie um repositório (pode ser privado) e envie **todos** os ficheiros acima, ma
 | `DASH_REMEMBER_TTL_SECONDS` | opcional: duração com «Lembrar neste dispositivo» (omissão 2592000 = 30 dias) |
 | `DASH_AUTH_MAX_FAILURES` / `DASH_AUTH_WINDOW_SECONDS` | opcional: tentativas de login por IP (todas as rotas partilham o limite) antes de bloquear / janela (omissão 10 / 900) |
 | `DASH_AUTH_LOCK_BASE_SECONDS` / `DASH_AUTH_LOCK_MAX_SECONDS` | opcional: bloqueio progressivo inicial / teto (omissão 60 / 3600) |
-| `FOX_TIMEOUT_MS` / `FOX_RETRIES` | opcional: timeout por chamada Fox e repetições em timeout/rede/5xx (omissão 8000 ms / 1; as chamadas Fox são só leituras) |
+| `FOX_TIMEOUT_MS` / `FOX_RETRIES` | opcional: timeout por chamada Fox e repetições em timeout/rede/HTTP 5xx/429 (mesmo com corpo JSON) (omissão 8000 ms / 1; as chamadas Fox são só leituras) |
 | `STATUS_CACHE_TTL_MS` | opcional: cache do estado DB/Fox no topo do painel (omissão 60000 ms; estado antigo é rotulado como cache) |
-| `DATA_PAGE_MAX` / `POTENCIA_K_MAX` | opcional: teto de página de `/api/data` e de top-K de `/api/potencia` (omissão 1000 / 50) |
+| `DATA_PAGE_MAX` / `POTENCIA_K_MAX` | opcional: teto de página de `/api/data` (também quando só vem `offset`) e de top-K de `/api/potencia` (omissão 1000 / 50) |
 
 ## 4. Base de dados
 *Project → Storage → Create Database* → **Upstash (Redis)** → plano gratuito, região na Europa → ligar ao projeto.

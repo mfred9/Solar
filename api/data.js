@@ -29,22 +29,31 @@ module.exports = async (req, res) => {
     const r = db.redis();
     const dates = await periodDates(r, period);
     const meta = { from: period.from, to: period.to, totalDays: dates.length };
+    // offset sem limit não contorna o teto de página: pagina com
+    // pageMax. Sem limit nem offset mantém o comportamento atual.
+    const effectiveLimit = limit ?? (q.offset !== undefined ? pageMax : null);
     if (q.aggregate === 'month') {
       const agg = monthlyAggregate();
       const { commands, missing } = await scanDays(r, dates, (d, row) => agg.add(d, row));
-      const months = agg.list();
+      const allMonths = agg.list();
+      const months = effectiveLimit ? allMonths.slice(offset, offset + effectiveLimit) : allMonths.slice(offset);
       return res.status(200).json({
         months,
-        meta: { ...meta, returned: months.length, missingDays: missing, incomplete: missing > 0, redisCommands: 1 + commands, durationMs: Date.now() - t0 },
+        meta: {
+          ...meta, offset, limit: effectiveLimit, returned: months.length,
+          missingDays: missing, incomplete: missing > 0,
+          hasMore: offset + months.length < allMonths.length,
+          redisCommands: 1 + commands, durationMs: Date.now() - t0,
+        },
       });
     }
-    const page = limit ? dates.slice(offset, offset + limit) : dates.slice(offset);
+    const page = effectiveLimit ? dates.slice(offset, offset + effectiveLimit) : dates.slice(offset);
     const days = [];
     const { commands, missing } = await scanDays(r, page, (d, row) => { if (row) days.push(daySummary(d, row)); });
     return res.status(200).json({
       days,
       meta: {
-        ...meta, offset, limit, returned: days.length, missingDays: missing,
+        ...meta, offset, limit: effectiveLimit, returned: days.length, missingDays: missing,
         incomplete: missing > 0, hasMore: offset + page.length < dates.length,
         redisCommands: 1 + commands, durationMs: Date.now() - t0,
       },
