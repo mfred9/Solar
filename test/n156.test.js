@@ -20,8 +20,10 @@ test('lockfile fixa dependência exata com resolved+integrity; engines/scripts',
   assert.match(entry.resolved, /redis-1\.34\.3\.tgz$/);
   assert.match(entry.integrity, /^sha512-/);
   assert.strictEqual(lock.packages['node_modules/crypto-js'].version, '4.2.0');
+  assert.match(lock.packages['node_modules/crypto-js'].integrity, /^sha512-[A-Za-z0-9+/]{86}==$/);
   assert.ok(pkg.engines.node && pkg.scripts.test && pkg.scripts.check);
-  assert.match(pkg.scripts.test, /node --test test\//); // descobre testes novos
+  assert.strictEqual(pkg.scripts.test, 'node scripts/run-tests.js'); // descoberta recursiva, sem glob da shell
+  assert.doesNotMatch(pkg.scripts.test + pkg.scripts.check, /\*/);
 });
 
 test('check offline passa no repo e deteta lockfile/README adulterados', () => {

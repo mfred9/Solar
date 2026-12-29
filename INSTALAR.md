@@ -158,10 +158,10 @@ O painel mostra sempre `API Fox: OK` ou `API Fox: ERRO — <motivo>`, e o mesmo 
 
 ## Testes, restore e rollback (N156)
 
-Instalação limpa reproduzível: `npm ci` (lockfile) e comando único
-`npm run check` (verificação offline de lockfile/versões browser+SRI/
-sintaxe/README + suite completa com fixtures sintéticas e Redis falso,
-sem rede nem dados reais). Procedimento completo de backup, restore
-(import idempotente, conflito 409 sem escrever) e rollback (promover
-deployment anterior, dados em Redis mantêm-se, confirmar login e
-indicadores): ver [README.md](README.md).
+Instalação pelo lockfile: `npm ci` e comando único `npm run check`
+(verificação offline de lockfile com hashes fixados/CDN+SRI/sintaxe/README
++ testes em test/ com fixtures sintéticas e Redis falso, sem rede nem
+dados reais; o check não prova `npm ci` nem serviços reais). Backup,
+restore (import idempotente, conflito 409 sem sobrescrever) e rollback
+(só código; dados em Redis não fazem rollback e o procedimento ainda não
+foi testado de ponta a ponta): ver limites em [README.md](README.md).

@@ -11,14 +11,20 @@ e uso: [INSTALAR.md](INSTALAR.md).
 Requer Node.js >= 20 (ver `.nvmrc` / `engines`).
 
 ```sh
-npm ci        # instala exatamente o package-lock.json (versões fixadas)
-npm run check # verificação offline + suite completa
+npm ci        # instala pelo package-lock.json e verifica a integrity
+npm run check # verificação offline + testes em test/
 ```
 
 Na Vercel não há build: importar o repositório e fazer deploy; a instalação
 usa o lockfile. Bibliotecas do browser vão por CDN com versão exata e SRI
 (xlsx 0.20.3, Chart.js 4.4.1, pdf.js 6.5.438 + worker); `scripts/check.js`
-falha se alguma perder versão/SRI ou passar a `latest`.
+fixa URL+SRI e a integrity de todas as entradas do lockfile (incluindo
+transitivas) e falha se algum divergir, se entrar script externo novo ou
+`latest`. Exceção: o CSS do Google Fonts é dinâmico, não admite SRI e fica
+contido pela CSP. O check é offline: não descarrega npm/CDN, não prova que
+o registo/CDN serve hoje esses bytes nem que `npm ci` passa — a instalação
+limpa tem de ser confirmada onde houver npm/preview, antes de dar a
+reprodutibilidade por provada.
 
 ## Variáveis de ambiente
 
@@ -33,14 +39,16 @@ ou `UPSTASH_REDIS_REST_*`). Opcionais e valores por omissão: tabela em
 ## Testes
 
 ```sh
-npm test       # suite completa, offline, fixtures sintéticas, Redis falso
-npm run check  # comando único reproduzível: check offline + suite
+npm test       # testes em test/ (descoberta recursiva, sem glob da shell)
+npm run check  # comando único: check offline + os mesmos testes
 ```
 
 Os testes não usam rede, segredos nem dados reais: parsers/cálculos com
-fixtures sintéticas e APIs com Redis falso. Cobrem as regressões da
-auditoria A1–A12 (`test/n146*.test.js` … `test/n155.test.js`, mais
-`test/n156.test.js` para esta reprodutibilidade). Cada teste novo deve
+fixtures sintéticas e APIs com Redis falso. Há ficheiros de regressão dos
+temas da auditoria A1–A12 (`test/n146*.test.js` … `test/n155.test.js`, mais
+`test/n156*.test.js` para esta reprodutibilidade) — presença de ficheiro não
+é prova de cobertura completa de cada tema, e nada disto prova Redis,
+Vercel, Fox, browser ou ficheiros reais: isso só se confirma em preview. Cada teste novo deve
 registar entrada sintética, estado inicial, resultado esperado, estado
 persistido e evidência; fronteiras e regressão normal são obrigatórias.
 
@@ -64,14 +72,23 @@ manual); não há purga automática enquanto a retenção não for decidida.
 
 ## Rollback
 
+Procedimento documentado, ainda não testado de ponta a ponta; fazer backup
+JSON antes de deploy e antes de rollback.
+
 1. Na Vercel, *Deployments* → deployment anterior conhecido-bom → *Promote*
-   (ou reverter o commit no GitHub e deixar a Vercel publicar).
-2. Os dados em Redis mantêm-se; se a versão nova tiver escrito dados
-   errados, restaurar a partir do backup JSON anterior (secção Restore) —
-   registos diferentes dão 409 e nada é sobrescrito em silêncio.
-3. Confirmar login, indicadores Fox/DB no topo e um mês conhecido antes
-   de dar o rollback por concluído. Não apagar variáveis de ambiente:
-   sem `DASH_SESSION_SECRET` o login fica indisponível (fail-closed).
+   (ou reverter o commit no GitHub e deixar a Vercel publicar). Isto faz
+   rollback só do código.
+2. Os dados em Redis NÃO fazem rollback: mantêm-se como a versão nova os
+   deixou. O restore por import também não os repõe — funde registos em
+   falta e, perante registo diferente, devolve 409 sem sobrescrever nada.
+   Dados errados escritos pela versão nova exigem resolução manual caso a
+   caso (apagar/restaurar registos no painel); não há botão que os desfaça.
+3. Confirmar que a versão antiga lê os dados/formatos atuais e as variáveis
+   de ambiente existentes (versões antigas podem não conhecer variáveis ou
+   formatos novos, e vice-versa). Confirmar login, indicadores Fox/DB no
+   topo e um mês conhecido antes de dar o rollback por concluído. Não
+   apagar variáveis de ambiente: sem `DASH_SESSION_SECRET` o login fica
+   indisponível (fail-closed) nas versões que o exigem.
 
 ## Decisões pendentes (Frederico)
 
