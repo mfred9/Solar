@@ -36,7 +36,11 @@ Crie um repositório (pode ser privado) e envie **todos** os ficheiros acima, ma
 |---|---|
 | `FOX_API_KEY` | chave da FoxESS Cloud (Perfil → API Management) |
 | `FOX_SN` | número de série do inversor |
-| `DASH_PASSWORD` | palavra-passe à sua escolha (recomendado; protege dados e uploads) |
+| `DASH_PASSWORD` | palavra-passe à sua escolha (obrigatória; sem ela as APIs recusam tudo). Mudar o valor termina todas as sessões |
+| `DASH_SESSION_TTL_SECONDS` | opcional: duração da sessão em segundos (omissão 28800 = 8 h) |
+| `DASH_REMEMBER_TTL_SECONDS` | opcional: duração com «Lembrar neste dispositivo» (omissão 2592000 = 30 dias) |
+| `DASH_AUTH_MAX_FAILURES` / `DASH_AUTH_WINDOW_SECONDS` | opcional: falhas de login por IP+rota antes de bloquear / janela (omissão 10 / 900) |
+| `DASH_AUTH_LOCK_BASE_SECONDS` / `DASH_AUTH_LOCK_MAX_SECONDS` | opcional: bloqueio progressivo inicial / teto (omissão 60 / 3600) |
 
 ## 4. Base de dados
 *Project → Storage → Create Database* → **Upstash (Redis)** → plano gratuito, região na Europa → ligar ao projeto.
@@ -46,7 +50,7 @@ A Vercel acrescenta sozinha as variáveis de ligação (`KV_REST_API_URL` e `KV_
 *Deployments → ⋯ → Redeploy*, para as variáveis passarem a valer.
 
 ## 6. Primeiro uso
-1. Abra o site, clique em **⚙ Definições**, escreva a palavra-passe e carregue em Guardar (opcionalmente «Lembrar neste dispositivo»). Se o painel responder «Palavra-passe inválida», as Definições abrem sozinhas.
+1. Abra o site, clique em **⚙ Definições**, escreva a palavra-passe e carregue em Guardar (opcionalmente «Lembrar neste dispositivo», que só alarga a sessão — a palavra-passe nunca fica guardada no browser). Se o painel responder «Palavra-passe inválida», as Definições abrem sozinhas.
 2. Em «Adicionar Excel(s)», escolha o ficheiro (ou vários, ou um com vários meses).
 3. Aparece um resumo, por exemplo: `300 dias novos · 0 já existiam · 0 atualizados · 0 mantidos · 1 rejeitado`.
 4. Escolha em «Ver» um mês ou o ano completo.

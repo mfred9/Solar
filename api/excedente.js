@@ -7,7 +7,7 @@ const NF = /^[A-Za-z0-9.\/ -]{1,40}$/;
 const num = (v, max) => typeof v === 'number' && isFinite(v) && v >= 0 && v <= max;
 
 module.exports = async (req, res) => {
-  if (!db.authOk(req, res)) return;
+  if (!(await db.authOk(req, res))) return;
   try {
     const r = db.redis();
     const all = async () => {

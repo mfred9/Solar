@@ -2,7 +2,7 @@
 const db = require('../lib/db');
 
 module.exports = async (req, res) => {
-  if (!db.authOk(req, res)) return;
+  if (!(await db.authOk(req, res))) return;
   const th = String(req.query.t || '').split(',').map(Number).filter(v => isFinite(v) && v > 0 && v < 100).slice(0, 24);
   try {
     const r = db.redis();

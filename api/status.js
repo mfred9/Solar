@@ -3,7 +3,7 @@ const db = require('../lib/db');
 const { foxReport } = require('../lib/fox');
 
 module.exports = async (req, res) => {
-  if (!db.authOk(req, res)) return;
+  if (!(await db.authOk(req, res))) return;
   const out = { db: {}, fox: {} };
 
   try {

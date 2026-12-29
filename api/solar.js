@@ -45,7 +45,7 @@ function bucket(series) {
 const kwh = a => a ? +(a.reduce((s, v) => s + Math.max(0, v || 0), 0) * 5 / 60).toFixed(2) : null; // kW em passos de 5 min
 
 module.exports = async (req, res) => {
-  if (!db.authOk(req, res)) return;
+  if (!(await db.authOk(req, res))) return;
   const a = req.query.action;
   res.setHeader('Cache-Control', 'private, max-age=60');
 

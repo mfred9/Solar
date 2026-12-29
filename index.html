@@ -2,6 +2,8 @@
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-vR7aMej3buOOSPI9I0WxYSiC3fB2daFaYtAFZHFc4NI='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://cdnjs.cloudflare.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#111111">
@@ -277,9 +279,9 @@
   </div>
 </dialog>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" integrity="sha512-r22gChDnGvBylk90+2e/ycr3RVrDi8DIOkIGNhJlKfuyQM4tIRAI062MaV8sfjQKYVGjOBaZBOA87z+IhZE9DA==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" integrity="sha512-CQBWl4fJHWbryGE+Pc7UAxWMUMNMWzWxF4SQo9CgkJIN1kx6djDQZjh3Y8SZ1d+6I+1zze6Z7kHXO7q3UyZAWw==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" integrity="sha512-q+4liFwdPC/bNdhUpZx6aXDx/h77yEQtn4I1slHydcbZK34nLaR3cAeYSJshoxIOq3mjEf7xJE8YWIUHMn+oCQ==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 <script src="version.js"></script>
 <script src="eredes.js"></script>
 <script src="fatura.js"></script>
@@ -299,25 +301,37 @@ function setMeter(grid, inj, periodo) {
 }
 
 $('ver').textContent = 'v' + window.APP_VERSION;
-// Por omissão só sessionStorage. localStorage só com opt-in explícito
-// «Lembrar» (flag pwRem); palavra-passe antiga sem flag é apagada.
-if (localStorage.getItem('pwRem') !== '1' || !localStorage.getItem('pw')) { localStorage.removeItem('pw'); localStorage.removeItem('pwRem'); }
-$('pw').value = sessionStorage.getItem('pw') || localStorage.getItem('pw') || '';
-$('rem').checked = localStorage.getItem('pwRem') === '1' && !!localStorage.getItem('pw');
+// N146: a palavra-passe nunca é persistida no browser. Login troca-a por
+// cookie de sessão HttpOnly; «lembrar» só alarga a sessão. Credenciais
+// antigas guardadas por versões anteriores são apagadas já.
+try { localStorage.removeItem('pw'); localStorage.removeItem('pwRem'); sessionStorage.removeItem('pw'); } catch (e) { /* sem armazenamento */ }
 const openSettings = () => { if (!$('dlg').open) $('dlg').showModal(); };
 $('btnSet').addEventListener('click', openSettings);
 $('btnClose').addEventListener('click', () => $('dlg').close());
-$('btnSave').addEventListener('click', () => {
-  if (!$('pw').value) {
-    sessionStorage.removeItem('pw'); localStorage.removeItem('pw'); localStorage.removeItem('pwRem');
-    $('rem').checked = false;
-  } else {
-    sessionStorage.setItem('pw', $('pw').value);
-    if ($('rem').checked) { localStorage.setItem('pw', $('pw').value); localStorage.setItem('pwRem', '1'); } else { localStorage.removeItem('pw'); localStorage.removeItem('pwRem'); }
-  }
+$('btnSave').addEventListener('click', async () => {
+  const pw = $('pw').value;
+  $('pw').value = '';
+  try {
+    const r = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-dash-request': '1' },
+      body: JSON.stringify({ password: pw, remember: $('rem').checked }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || 'Erro ' + r.status);
+  } catch (e) { showMsg(e.message, false); return; }
   $('dlg').close(); checkStatus(); refresh();
 });
 $('pw').addEventListener('keydown', e => { if (e.key === 'Enter') $('btnSave').click(); });
+// Worker do pdf.js com integridade verificada: fetch com SRI -> blob mesma
+// origem. CDN adulterado falha o fetch e o PDF não é lido.
+let pdfWorkerUrl = null;
+async function ensurePdfWorker() {
+  if (pdfWorkerUrl) return pdfWorkerUrl;
+  const r = await fetch('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js',
+    { integrity: 'sha512-BbrZ76UNZq5BhH7LL7pn9A4TKQpQeNCHOo65/akfelcIBbcVvYWOFQKPXIrykE3qZxYjmDX573oa4Ywsc7rpTw==', referrerPolicy: 'no-referrer' });
+  if (!r.ok) throw new Error('Não consegui carregar o leitor de PDF (integridade/rede).');
+  pdfWorkerUrl = URL.createObjectURL(new Blob([await r.text()], { type: 'text/javascript' }));
+  pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
+  return pdfWorkerUrl;
+}
 $('sel').addEventListener('change', render);
 $('file').addEventListener('change', e => e.target.files.length && upload([...e.target.files]));
 
@@ -340,7 +354,7 @@ async function checkStatus() {
 function showMsg(t, ok, id = 'msg') { const el = $(id); el.textContent = t; el.classList.toggle('hide', !t); el.classList.toggle('ok', !!ok); }
 
 async function api(path, opts = {}) {
-  const r = await fetch(path, { ...opts, headers: { 'Content-Type': 'application/json', 'x-dash-password': $('pw').value } });
+  const r = await fetch(path, { ...opts, headers: { 'Content-Type': 'application/json', 'x-dash-request': '1' } });
   const j = await r.json().catch(() => ({}));
   if (r.status === 401) openSettings();
   if (!r.ok) throw new Error((j.error || 'Erro ' + r.status) + (j.msg ? ` (${j.msg})` : ''));
@@ -576,7 +590,7 @@ $('fCancel').addEventListener('click', () => { $('fForm').classList.add('hide');
 $('pdf').addEventListener('change', async e => {
   const file = e.target.files[0]; if (!file) return;
   try {
-    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    await ensurePdfWorker();
     const text = await Fatura.pdfToText(pdfjsLib, new Uint8Array(await file.arrayBuffer()));
     const p = Fatura.parseFatura(text);
     FIELDS.forEach(k => { $('f_' + k).value = p[k] == null ? '' : p[k]; });
@@ -782,7 +796,7 @@ $('xTable').addEventListener('click', async e => {
 $('xPdf').addEventListener('change', async e => {
   const file = e.target.files[0]; if (!file) return;
   try {
-    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    await ensurePdfWorker();
     const p = Fatura.parseExcedente(await Fatura.pdfToText(pdfjsLib, new Uint8Array(await file.arrayBuffer())));
     XNEW = p;
     $('xPrev').innerHTML = `<p style="margin:0 0 8px"><b>${esc(p.nf || '(sem número)')}</b> de ${p.data ? fmtD(p.data) : '–'}</p>` +

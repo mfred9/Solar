@@ -12,7 +12,7 @@
 
   // extrai o texto de um PDF com pdf.js (lib = pdfjsLib)
   async function pdfToText(lib, data) {
-    const pdf = await lib.getDocument({ data }).promise;
+    const pdf = await lib.getDocument({ data, isEvalSupported: false }).promise;
     let out = '';
     for (let p = 1; p <= pdf.numPages; p++) {
       const items = (await (await pdf.getPage(p)).getTextContent()).items;

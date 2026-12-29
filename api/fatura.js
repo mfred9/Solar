@@ -8,7 +8,7 @@ const money = v => typeof v === 'number' && isFinite(v) && v >= -100000 && v <= 
 const days = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000) + 1;
 
 module.exports = async (req, res) => {
-  if (!db.authOk(req, res)) return;
+  if (!(await db.authOk(req, res))) return;
   try {
     const r = db.redis();
     let removedManual = 0;

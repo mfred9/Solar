@@ -4,7 +4,7 @@ const db = require('../lib/db');
 const { foxReport } = require('../lib/fox');
 
 module.exports = async (req, res) => {
-  if (!db.authOk(req, res)) return;
+  if (!(await db.authOk(req, res))) return;
   const year = parseInt(req.query.year, 10);
   const month = req.query.month ? parseInt(req.query.month, 10) : undefined;
   const day = req.query.day ? parseInt(req.query.day, 10) : undefined;

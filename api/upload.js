@@ -7,7 +7,7 @@ const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
 
 module.exports = async (req, res) => {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Use POST.' });
-  if (!db.authOk(req, res)) return;
+  if (!(await db.authOk(req, res))) return;
   const days = req.body && req.body.days;
   if (!Array.isArray(days) || days.length > 62) {
     return res.status(400).json({ error: 'Pedido inválido (máx. 62 dias por envio).' });

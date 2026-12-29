@@ -2,7 +2,7 @@
 const db = require('../lib/db');
 
 module.exports = async (req, res) => {
-  if (!db.authOk(req, res)) return;
+  if (!(await db.authOk(req, res))) return;
   try {
     const r = db.redis();
     const dates = await r.zrange('eredes:days', 0, -1);
