@@ -2,7 +2,7 @@
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob: https://cdnjs.cloudflare.com https://cdn.sheetjs.com 'sha256-UF+SEHD0p7qZmHCMahJ3RBYTn4MDCf1pbMIheemOkog='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://cdnjs.cloudflare.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob: https://cdnjs.cloudflare.com https://cdn.sheetjs.com 'sha256-Mj/Hm63kulRZdsVDFLAZiVEJZFfLZ77enI+2OHpLjYw='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://cdnjs.cloudflare.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
@@ -274,6 +274,7 @@
     <button id="btnInstall" type="button" class="hide">Instalar</button>
   </div>
   <div class="row" style="margin-top:16px;justify-content:flex-end">
+    <button id="btnBackup" type="button">Exportar backup JSON</button>
     <button id="btnLogout" type="button">Terminar sessão</button>
     <button id="btnClose" type="button">Fechar</button>
     <button id="btnSave" type="button" class="primary">Guardar</button>
@@ -321,6 +322,14 @@ $('btnSave').addEventListener('click', async () => {
   $('dlg').close(); checkStatus(); refresh();
 });
 $('pw').addEventListener('keydown', e => { if (e.key === 'Enter') $('btnSave').click(); });
+$('btnBackup').addEventListener('click', async () => {
+  try {
+    const data = await api('/api/backup');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+    a.download = 'solar-backup.json'; a.click(); URL.revokeObjectURL(a.href);
+  } catch (e) { showMsg(e.message, false, 'msgF'); }
+});
 $('btnLogout').addEventListener('click', async () => {
   $('pw').value = '';
   try {
@@ -554,10 +563,12 @@ $('split').addEventListener('change', renderFat);
 
 async function loadFat() {
   let removed = 0;
-  try { const r = await api('/api/fatura'); FAT = r.faturas; removed = r.removedManual || 0; showMsg('', false, 'msgF'); }
+  try { let r = await api('/api/fatura');
+    if (r.pendingManual) { const m = await api('/api/fatura?action=migrate', { method: 'POST', body: '{}' }); removed = m.migrated || 0; r = await api('/api/fatura'); }
+    FAT = r.faturas; showMsg('', false, 'msgF'); }
   catch (e) { showMsg(e.message, false, 'msgF'); }
   renderFat();
-  if (removed) showMsg(`Foram apagadas ${removed} faturas «manuais» antigas (a função foi retirada). As faturas em PDF não foram tocadas.`, true, 'msgF');
+  if (removed) showMsg(`Foram arquivadas ${removed} faturas «manuais» antigas (recuperáveis; a função foi retirada). As faturas em PDF não foram tocadas.`, true, 'msgF');
 }
 
 function renderFat() {
@@ -591,7 +602,7 @@ function renderFat() {
 
 $('fatTable').addEventListener('click', async e => {
   const ini = e.target.dataset && e.target.dataset.ini; if (!ini) return;
-  if (!confirm('Apagar a fatura que começa em ' + fmtD(ini) + '?')) return;
+  if (!confirm('Apagar a fatura que começa em ' + fmtD(ini) + '? Fica recuperável (soft-delete).')) return;
   try { await api('/api/fatura?ini=' + ini, { method: 'DELETE' }); await loadFat(); }
   catch (err) { showMsg(err.message, false, 'msgF'); }
 });
@@ -808,7 +819,7 @@ function renderExc() {
 }
 $('xTable').addEventListener('click', async e => {
   const nf = e.target.dataset && e.target.dataset.nf; if (!nf) return;
-  if (!confirm('Apagar a fatura de venda ' + nf + '?')) return;
+  if (!confirm('Apagar a fatura de venda ' + nf + '? Fica recuperável (soft-delete).')) return;
   try { await api('/api/excedente?nf=' + encodeURIComponent(nf), { method: 'DELETE' }); await loadSav(); }
   catch (err) { showMsg(err.message, false, 'msgQ'); }
 });

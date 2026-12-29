@@ -3,7 +3,8 @@
 const db = require('../lib/db');
 const { applyApiHeaders } = require('../lib/headers');
 const { withLock } = require('../lib/lock');
-const { putRecord, delRecord } = require('../lib/atomic');
+const { putRecord, softDeleteRecord, restoreRecord } = require('../lib/atomic');
+const { audit } = require('../lib/audit');
 
 const { validDate, validPeriod } = require('../lib/dates');
 const NF = /^[A-Za-z0-9.\/ -]{1,40}$/;
@@ -26,10 +27,21 @@ async function handle(req, res, r) {
     const all = async () => {
       const ids = await r.zrange('excedentes', 0, -1);
       const rows = ids.length ? await r.mget(...ids.map(i => 'excedente:' + i)) : [];
-      return rows.filter(Boolean);
+      return rows.filter(row => row && !row.deletedAt);
     };
 
     if (req.method === 'GET') return res.status(200).json({ excedentes: await all() });
+
+    if (req.method === 'POST' && req.query.action === 'restore') {
+      const nf = (req.body && req.body.nf) || req.query.nf;
+      const row = await r.get('excedente:' + nf);
+      if (!row) return res.status(404).json({ error: 'Fatura de venda não encontrada.' });
+      if (!row.deletedAt) return res.status(200).json({ status: 'same' });
+      const { deletedAt, motivo, ...rec } = row;
+      await restoreRecord(r, 'excedente:' + nf, rec, 'excedentes', 'excedentes:deleted', nf, Number(rec.data.replace(/-/g, '')));
+      await audit(r, 'restore', 'excedente', nf);
+      return res.status(200).json({ status: 'restored' });
+    }
 
     if (req.method === 'POST') {
       const b = req.body || {};
@@ -49,16 +61,28 @@ async function handle(req, res, r) {
       const lines = b.lines.map(l => ({ ini: l.ini, fim: l.fim, kwh: l.kwh, p: l.p, v: l.v }));
       const rec = { nf: b.nf, data: b.data, lines, kwh: +lines.reduce((s, l) => s + l.kwh, 0).toFixed(2), total: +lines.reduce((s, l) => s + l.v, 0).toFixed(2) };
       const existed = await r.get('excedente:' + b.nf);
-      if (existed && JSON.stringify(existed) === JSON.stringify(rec)) return res.status(200).json({ status: 'same' });
+      const { deletedAt, motivo, ...existedClean } = existed || {};
+      if (existed && !deletedAt && JSON.stringify(existed) === JSON.stringify(rec)) return res.status(200).json({ status: 'same' });
+      if (existed && deletedAt) {
+        await restoreRecord(r, 'excedente:' + b.nf, rec, 'excedentes', 'excedentes:deleted', b.nf, Number(b.data.replace(/-/g, '')));
+        await audit(r, JSON.stringify(existedClean) === JSON.stringify(rec) ? 'restore' : 'update', 'excedente', b.nf);
+        return res.status(200).json({ status: 'restored' });
+      }
       await putRecord(r, 'excedente:' + b.nf, rec, 'excedentes', Number(b.data.replace(/-/g, '')), b.nf);
+      await audit(r, existed ? 'update' : 'create', 'excedente', b.nf);
       return res.status(200).json({ status: existed ? 'updated' : 'added' });
     }
 
     if (req.method === 'DELETE') {
       const nf = req.query.nf;
       if (!NF.test(nf || '')) return res.status(400).json({ error: 'Número inválido.' });
-      await delRecord(r, 'excedente:' + nf, 'excedentes', nf);
-      return res.status(200).json({ deleted: true });
+      const row = await r.get('excedente:' + nf);
+      if (!row || row.deletedAt) return res.status(200).json({ deleted: true, already: true }); // idempotente
+      const motivo = String(req.query.motivo || 'manual').slice(0, 80);
+      await softDeleteRecord(r, 'excedente:' + nf, { ...row, deletedAt: new Date().toISOString(), motivo },
+        'excedentes', 'excedentes:deleted', nf, Number(row.data.replace(/-/g, '')));
+      await audit(r, 'delete', 'excedente', nf);
+      return res.status(200).json({ deleted: true, recoverable: true });
     }
     return res.status(405).json({ error: 'Método não suportado.' });
 }
@@ -69,6 +93,11 @@ function validate(req, res) {
     return true;
   }
   if (req.method !== 'POST') return true;
+  if (req.query.action === 'restore') {
+    const nf = (req.body && req.body.nf) || req.query.nf;
+    if (!NF.test(nf || '')) { res.status(400).json({ error: 'Número inválido.' }); return false; }
+    return true;
+  }
   const b = req.body || {};
   if (!NF.test(b.nf || '') || !validDate(b.data)) { res.status(400).json({ error: `Número ou data da fatura inválidos (data: ${b.data}).` }); return false; }
   if (!Array.isArray(b.lines) || !b.lines.length || b.lines.length > 60) { res.status(400).json({ error: 'Linhas inválidas.' }); return false; }

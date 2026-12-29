@@ -119,3 +119,14 @@ O painel mostra sempre `API Fox: OK` ou `API Fox: ERRO — <motivo>`, e o mesmo 
 - *«Palavra-passe inválida»* → confirme `DASH_PASSWORD`, escreva-a em ⚙ Definições e carregue em Guardar.
 - *«A Fox devolveu um erro»* → confirme `FOX_API_KEY` e `FOX_SN`; copie aqui o código de erro (`errno`) que aparece.
 - Para testar a base de dados: abra `/api/data` no browser (com palavra-passe definida dará erro 401; sem ela deve mostrar `{"days":[...]}`).
+
+## Backup e eliminação recuperável (N150)
+
+- Definições → «Exportar backup JSON»: exportação completa (faturas, excedentes,
+  dias E-Redes e auditoria, incluindo apagados) com schema/versão/checksum.
+  O ficheiro não vai encriptado — guarde-o em local seguro (decisão pendente).
+- Apagar fatura/excedente é soft-delete recuperável (restore pela API
+  `POST /api/fatura?action=restore` / `POST /api/excedente?action=restore`);
+  não há purga automática enquanto a retenção não for decidida.
+- Reimportar: `POST /api/backup` com o JSON exportado (idempotente; conflito
+  com registo diferente devolve 409 sem escrever nada).
