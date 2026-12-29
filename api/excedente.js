@@ -4,7 +4,7 @@ const db = require('../lib/db');
 const { applyApiHeaders } = require('../lib/headers');
 const { withLock } = require('../lib/lock');
 const { putRecord, softDeleteRecord, restoreRecord } = require('../lib/atomic');
-const { audit } = require('../lib/audit');
+const { auditBegin, auditFinish, auditRepair } = require('../lib/audit');
 
 const { validDate, validPeriod } = require('../lib/dates');
 const NF = /^[A-Za-z0-9.\/ -]{1,40}$/;
@@ -41,10 +41,14 @@ async function handle(req, res, r) {
       const nf = (req.body && req.body.nf) || req.query.nf;
       const row = await r.get('excedente:' + nf);
       if (!row) return res.status(404).json({ error: 'Fatura de venda não encontrada.' });
-      if (!row.deletedAt) return res.status(200).json({ status: 'same' });
+      if (!row.deletedAt) {
+        await auditRepair(r, 'restore', 'excedente', JSON.stringify(row));
+        return res.status(200).json({ status: 'same' });
+      }
       const { deletedAt, motivo, ...rec } = row;
+      const pend = await auditBegin(r, 'restore', 'excedente', nf, JSON.stringify(rec));
       await restoreRecord(r, 'excedente:' + nf, rec, 'excedentes', 'excedentes:deleted', nf, Number(rec.data.replace(/-/g, '')));
-      await audit(r, 'restore', 'excedente', nf);
+      await auditFinish(r, pend);
       return res.status(200).json({ status: 'restored' });
     }
 
@@ -67,14 +71,22 @@ async function handle(req, res, r) {
       const rec = { nf: b.nf, data: b.data, lines, kwh: +lines.reduce((s, l) => s + l.kwh, 0).toFixed(2), total: +lines.reduce((s, l) => s + l.v, 0).toFixed(2) };
       const existed = await r.get('excedente:' + b.nf);
       const { deletedAt, motivo, ...existedClean } = existed || {};
-      if (existed && !deletedAt && JSON.stringify(existed) === JSON.stringify(rec)) return res.status(200).json({ status: 'same' });
+      if (existed && !deletedAt && JSON.stringify(existed) === JSON.stringify(rec)) {
+        for (const a of ['create', 'update', 'restore'])
+          await auditRepair(r, a, 'excedente', JSON.stringify(rec)); // retry repara a que faltar
+        return res.status(200).json({ status: 'same' });
+      }
       if (existed && deletedAt) {
+        const pend = await auditBegin(r,
+          JSON.stringify(existedClean) === JSON.stringify(rec) ? 'restore' : 'update',
+          'excedente', b.nf, JSON.stringify(rec));
         await restoreRecord(r, 'excedente:' + b.nf, rec, 'excedentes', 'excedentes:deleted', b.nf, Number(b.data.replace(/-/g, '')));
-        await audit(r, JSON.stringify(existedClean) === JSON.stringify(rec) ? 'restore' : 'update', 'excedente', b.nf);
+        await auditFinish(r, pend);
         return res.status(200).json({ status: 'restored' });
       }
+      const pend = await auditBegin(r, existed ? 'update' : 'create', 'excedente', b.nf, JSON.stringify(rec));
       await putRecord(r, 'excedente:' + b.nf, rec, 'excedentes', Number(b.data.replace(/-/g, '')), b.nf);
-      await audit(r, existed ? 'update' : 'create', 'excedente', b.nf);
+      await auditFinish(r, pend);
       return res.status(200).json({ status: existed ? 'updated' : 'added' });
     }
 
@@ -82,11 +94,15 @@ async function handle(req, res, r) {
       const nf = req.query.nf;
       if (!NF.test(nf || '')) return res.status(400).json({ error: 'Número inválido.' });
       const row = await r.get('excedente:' + nf);
-      if (!row || row.deletedAt) return res.status(200).json({ deleted: true, already: true }); // idempotente
+      if (!row || row.deletedAt) {
+        await auditRepair(r, 'delete', 'excedente', nf); // retry repara auditoria em falta
+        return res.status(200).json({ deleted: true, already: true }); // idempotente
+      }
       const motivo = String(req.query.motivo || 'manual').slice(0, 80);
+      const pend = await auditBegin(r, 'delete', 'excedente', nf, nf);
       await softDeleteRecord(r, 'excedente:' + nf, { ...row, deletedAt: new Date().toISOString(), motivo },
         'excedentes', 'excedentes:deleted', nf, Number(row.data.replace(/-/g, '')));
-      await audit(r, 'delete', 'excedente', nf);
+      await auditFinish(r, pend);
       return res.status(200).json({ deleted: true, recoverable: true });
     }
     return res.status(405).json({ error: 'Método não suportado.' });

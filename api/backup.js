@@ -19,7 +19,7 @@ const db = require('../lib/db');
 const { applyApiHeaders } = require('../lib/headers');
 const { withLocks, DATA_LOCKS } = require('../lib/lock');
 const { putRecord, softDeleteRecord } = require('../lib/atomic');
-const { audit, auditEntries, auditState, auditCore, putAuditEntry } = require('../lib/audit');
+const { auditBegin, auditFinish, auditRepair, auditEntries, auditState, auditCore, putAuditEntry } = require('../lib/audit');
 const { buildExport, verifyExport, canonical } = require('../lib/backup');
 const { validDate, validPeriod, isFuture } = require('../lib/dates');
 
@@ -111,8 +111,8 @@ function overlapsInFile(data) {
   return null;
 }
 
-const AUDIT_ACTIONS = ['create', 'update', 'delete', 'restore', 'migrate', 'import'];
-const AUDIT_ENTITIES = ['fatura', 'excedente', 'backup'];
+const AUDIT_ACTIONS = ['create', 'update', 'delete', 'restore', 'migrate', 'import', 'upload'];
+const AUDIT_ENTITIES = ['fatura', 'excedente', 'backup', 'eredes'];
 function normalizeAudit(e) {
   if (!e || typeof e !== 'object' || Array.isArray(e)) return null;
   if (typeof e.at !== 'string' || !isFinite(Date.parse(e.at))) return null;
@@ -217,13 +217,18 @@ module.exports = async (req, res) => {
       }
       if (conflicts.length)
         return res.status(409).json({ error: `Conflito com registos existentes (${conflicts.join(', ')}). Nada foi escrito.` });
+      // Intenção antes das escritas: falha a meio + retry do mesmo
+      // ficheiro repara a auditoria do import (contagem original).
+      const pend = (plan.length || auditPlan.length)
+        ? await auditBegin(r, 'import', 'backup', String(plan.length), canonical(data)) : null;
       for (const [c, key, rec] of plan) {
         if (rec.deletedAt && c.trash)
           await softDeleteRecord(r, key, rec, c.index, c.trash, c.id(rec), c.score(rec));
         else await putRecord(r, key, rec, c.index, c.score(rec), c.id(rec));
       }
       for (const a of auditPlan) await putAuditEntry(r, a.key, a.entry); // NX atómico, sem sobrescrever
-      if (plan.length || auditPlan.length) await audit(r, 'import', 'backup', String(plan.length));
+      if (pend) await auditFinish(r, pend);
+      else await auditRepair(r, 'import', 'backup', canonical(data));
       return res.status(200).json({
         status: plan.length || auditPlan.length ? 'imported' : 'same',
         imported: plan.length, auditImported: auditPlan.length, duplicates,

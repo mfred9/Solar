@@ -139,7 +139,9 @@ O painel mostra sempre `API Fox: OK` ou `API Fox: ERRO — <motivo>`, e o mesmo 
   `imported: true` para não se confundirem com as geradas localmente.
   A exportação inclui entradas de auditoria órfãs (fora do índice) e,
   se alguma entrada do índice tiver perdido o valor, falha em vez de
-  entregar um histórico incompleto como se estivesse completo.
+  entregar um histórico incompleto como se estivesse completo. Se uma
+  escrita falhar entre os dados e a auditoria (erro visível), repetir
+  a mesma operação repara a auditoria em falta, uma só vez.
 - As faturas «manuais» antigas arquivadas pela migração aparecem na lista
   de apagadas recuperáveis e podem ser restauradas; restauradas ficam
   visíveis numa secção própria, fora dos cálculos e sem voltar a ser

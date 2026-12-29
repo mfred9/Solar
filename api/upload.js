@@ -4,6 +4,7 @@ const db = require('../lib/db');
 const { applyApiHeaders } = require('../lib/headers');
 const { validDate, isFuture } = require('../lib/dates');
 const { withLock } = require('../lib/lock');
+const { auditBegin, auditFinish, auditRepair } = require('../lib/audit');
 
 const OK_LENGTHS = [92, 96, 100]; // 96 intervalos de 15 min; 92/100 nos dias de mudança de hora
 const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
@@ -57,6 +58,10 @@ module.exports = async (req, res) => {
       pending.push(d);
       writes++;
     });
+    // N150-fix4 (N172): upload também é mutação auditada, com a mesma
+    // intenção/retry reparador das outras escritas.
+    const fingerprint = JSON.stringify([...valid].sort((a, b) => a.date < b.date ? -1 : 1));
+    const pend = writes ? await auditBegin(r, 'upload', 'eredes', String(writes), fingerprint) : null;
     if (writes) {
       if (typeof r.eval === 'function') {
         // Escrita atómica Lua: dias + índice numa só operação.
@@ -70,6 +75,8 @@ module.exports = async (req, res) => {
         await pipe.exec();
       }
     }
+    if (pend) await auditFinish(r, pend);
+    else await auditRepair(r, 'upload', 'eredes', fingerprint);
     return res.status(200).json(out);
     });
   } catch (e) {

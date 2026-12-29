@@ -4,7 +4,7 @@ const db = require('../lib/db');
 const { applyApiHeaders } = require('../lib/headers');
 const { withLock } = require('../lib/lock');
 const { putRecord, softDeleteRecord, restoreRecord } = require('../lib/atomic');
-const { audit } = require('../lib/audit');
+const { auditBegin, auditFinish, auditRepair } = require('../lib/audit');
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const { validDate, validPeriod } = require('../lib/dates');
@@ -52,8 +52,12 @@ async function handle(req, res, r) {
       // restaurados pelo utilizador nunca são re-arquivados.
       const pending = (await rowsOf('faturas'))
         .filter(row => row.manual === true && !row.deletedAt && !row.manualRestored);
-      if (!pending.length && await r.get('migration:fatura-manual-v1'))
+      if (!pending.length && await r.get('migration:fatura-manual-v1')) {
+        await auditRepair(r, 'migrate', 'fatura', 'manual-v1'); // retry repara auditoria em falta
         return res.status(200).json({ status: 'same', migrated: 0 });
+      }
+      const pend = pending.length
+        ? await auditBegin(r, 'migrate', 'fatura', 'manual-v1:' + pending.length, 'manual-v1') : null;
       let migrated = 0;
       for (const row of pending) {
         await softDeleteRecord(r, 'fatura:' + row.ini,
@@ -63,7 +67,8 @@ async function handle(req, res, r) {
       }
       const already = (await rowsOf('faturas:deleted')).filter(row => row.manual === true).length;
       await r.set('migration:fatura-manual-v1', { version: 1, at: new Date().toISOString(), count: already });
-      if (migrated) await audit(r, 'migrate', 'fatura', 'manual-v1:' + migrated);
+      if (pend) await auditFinish(r, pend);
+      else await auditRepair(r, 'migrate', 'fatura', 'manual-v1');
       return res.status(200).json({ status: 'migrated', migrated });
     }
 
@@ -71,13 +76,19 @@ async function handle(req, res, r) {
       const ini = (req.body && req.body.ini) || req.query.ini;
       const row = await r.get('fatura:' + ini);
       if (!row) return res.status(404).json({ error: 'Fatura não encontrada.' });
-      if (!row.deletedAt) return res.status(200).json({ status: 'same' });
+      if (!row.deletedAt) {
+        await auditRepair(r, 'restore', 'fatura', JSON.stringify(row));
+        if (row.manual === true)
+          await auditRepair(r, 'restore', 'fatura', JSON.stringify({ ...row, manualRestored: true }));
+        return res.status(200).json({ status: 'same' });
+      }
       const { deletedAt, motivo, ...rest } = row;
       // Manual arquivado restaurado: marcado para ficar visível e fora
       // da migração (sem ciclo arquivar/restaurar).
       const rec = rest.manual === true ? { ...rest, manualRestored: true } : rest;
+      const pend = await auditBegin(r, 'restore', 'fatura', ini, JSON.stringify(rec));
       await restoreRecord(r, 'fatura:' + ini, rec, 'faturas', 'faturas:deleted', ini, Number(ini.replace(/-/g, '')));
-      await audit(r, 'restore', 'fatura', ini);
+      await auditFinish(r, pend);
       return res.status(200).json({ status: 'restored' });
     }
 
@@ -97,14 +108,22 @@ async function handle(req, res, r) {
       const rec = { ini: b.ini, fim: b.fim, nf: b.nf || '', kwh: b.kwh, en: b.en, pot: b.pot, tax: b.tax, iva: b.iva, total: b.total };
       const existed = await r.get('fatura:' + b.ini);
       const { deletedAt, motivo, ...existedClean } = existed || {};
-      if (existed && !deletedAt && JSON.stringify(existed) === JSON.stringify(rec)) return res.status(200).json({ status: 'same' });
+      if (existed && !deletedAt && JSON.stringify(existed) === JSON.stringify(rec)) {
+        for (const a of ['create', 'update', 'restore'])
+          await auditRepair(r, a, 'fatura', JSON.stringify(rec)); // retry repara a que faltar
+        return res.status(200).json({ status: 'same' });
+      }
       if (existed && deletedAt) {
+        const pend = await auditBegin(r,
+          JSON.stringify(existedClean) === JSON.stringify(rec) ? 'restore' : 'update',
+          'fatura', b.ini, JSON.stringify(rec));
         await restoreRecord(r, 'fatura:' + b.ini, rec, 'faturas', 'faturas:deleted', b.ini, Number(b.ini.replace(/-/g, '')));
-        await audit(r, JSON.stringify(existedClean) === JSON.stringify(rec) ? 'restore' : 'update', 'fatura', b.ini);
+        await auditFinish(r, pend);
         return res.status(200).json({ status: 'restored' });
       }
+      const pend = await auditBegin(r, existed ? 'update' : 'create', 'fatura', b.ini, JSON.stringify(rec));
       await putRecord(r, 'fatura:' + b.ini, rec, 'faturas', Number(b.ini.replace(/-/g, '')), b.ini);
-      await audit(r, existed ? 'update' : 'create', 'fatura', b.ini);
+      await auditFinish(r, pend);
       return res.status(200).json({ status: existed ? 'updated' : 'added' });
     }
 
@@ -112,11 +131,15 @@ async function handle(req, res, r) {
       const ini = req.query.ini;
       if (!DATE.test(ini || '')) return res.status(400).json({ error: 'Data inválida.' });
       const row = await r.get('fatura:' + ini);
-      if (!row || row.deletedAt) return res.status(200).json({ deleted: true, already: true }); // idempotente
+      if (!row || row.deletedAt) {
+        await auditRepair(r, 'delete', 'fatura', ini); // retry repara auditoria em falta
+        return res.status(200).json({ deleted: true, already: true }); // idempotente
+      }
       const motivo = String(req.query.motivo || 'manual').slice(0, 80);
+      const pend = await auditBegin(r, 'delete', 'fatura', ini, ini);
       await softDeleteRecord(r, 'fatura:' + ini, { ...row, deletedAt: new Date().toISOString(), motivo },
         'faturas', 'faturas:deleted', ini, Number(ini.replace(/-/g, '')));
-      await audit(r, 'delete', 'fatura', ini);
+      await auditFinish(r, pend);
       return res.status(200).json({ deleted: true, recoverable: true });
     }
     return res.status(405).json({ error: 'Método não suportado.' });
