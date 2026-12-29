@@ -67,7 +67,7 @@ test('página: dependências permitidas mínimas, sem iframe/object, script sem 
 test('todas as APIs aplicam headers; sem erro interno nem cache privada', () => {
   const dir = path.join(__dirname, '..', 'api');
   const files = fs.readdirSync(dir).filter(f => f.endsWith('.js')).sort();
-  assert.deepEqual(files, ['data.js','excedente.js','fatura.js','fox.js','login.js','logout.js','potencia.js','solar.js','status.js','upload.js']);
+  assert.deepEqual(files, ['backup.js','data.js','excedente.js','fatura.js','fox.js','login.js','logout.js','potencia.js','solar.js','status.js','upload.js']);
   for (const f of files) {
     const s = fs.readFileSync(path.join(dir, f), 'utf8');
     assert.match(s, /applyApiHeaders\(res\)/, f);

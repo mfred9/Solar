@@ -58,7 +58,7 @@ test('API fatura/excedente: impossível não grava; válido grava e repetir não
   r = await call(fatura, { method: 'POST', body: { ...base, ini: '2024-02-01', fim: '2024-02-29' } });
   assert.equal(r.statusCode, 200); assert.equal(r.body.status, 'added');
   r = await call(fatura, { method: 'POST', body: { ...base, ini: '2024-02-01', fim: '2024-02-29' } });
-  assert.equal(r.body.status, 'same'); assert.equal(kv.size, 1);
+  assert.equal(r.body.status, 'same'); assert.equal([...kv.keys()].filter(k => k.startsWith('fatura:') || k.startsWith('excedente:')).length, 1); // + auditoria N150
   r = await call(fatura, { method: 'POST', body: { ...base, ini: '2026-03-01', fim: '2026-02-01' } });
   assert.equal(r.statusCode, 400);
   const exc = { nf: 'FT 9', data: '2026-02-31', lines: [{ ini: '2026-01-01', fim: '2026-01-31', kwh: 1, p: 0.1, v: 0.1 }] };

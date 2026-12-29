@@ -119,3 +119,34 @@ O painel mostra sempre `API Fox: OK` ou `API Fox: ERRO — <motivo>`, e o mesmo 
 - *«Palavra-passe inválida»* → confirme `DASH_PASSWORD`, escreva-a em ⚙ Definições e carregue em Guardar.
 - *«A Fox devolveu um erro»* → confirme `FOX_API_KEY` e `FOX_SN`; copie aqui o código de erro (`errno`) que aparece.
 - Para testar a base de dados: abra `/api/data` no browser (com palavra-passe definida dará erro 401; sem ela deve mostrar `{"days":[...]}`).
+
+## Backup e eliminação recuperável (N150)
+
+- Definições → «Exportar backup JSON»: exportação completa (faturas, excedentes,
+  dias E-Redes e auditoria, incluindo apagados) com schema/versão/checksum.
+  O ficheiro não vai encriptado — guarde-o em local seguro (decisão pendente).
+- Apagar fatura/excedente é soft-delete recuperável: os apagados aparecem
+  nos separadores «Faturas»/«Poupança» com botão «Restaurar» (confirmação
+  manual) e nas APIs (`deleted` no GET; restore por
+  `POST /api/fatura?action=restore` / `POST /api/excedente?action=restore`);
+  não há purga automática enquanto a retenção não for decidida.
+- Reimportar: `POST /api/backup` com o JSON exportado (idempotente; conflito
+  com registo diferente devolve 409 sem escrever nada). O import valida cada
+  registo como nas APIs, rejeita duplicados diferentes/sobreposições dentro
+  do ficheiro e corre sob os mesmos locks das escritas; a auditoria
+  exportada é fundida sem apagar nem alterar entradas existentes
+  (append-only), com as entradas vindas do ficheiro marcadas
+  `imported: true` para não se confundirem com as geradas localmente.
+  A exportação inclui entradas de auditoria órfãs (fora do índice) e,
+  se alguma entrada do índice tiver perdido o valor, falha em vez de
+  entregar um histórico incompleto como se estivesse completo. Se uma
+  escrita falhar entre os dados e a auditoria (erro visível), repetir
+  a mesma operação repara a auditoria em falta, uma só vez. Cada
+  operação tem um identificador único na intenção de auditoria, por
+  isso operações distintas sobre o mesmo registo (ex.: apagar,
+  restaurar e apagar outra vez) têm entradas distintas e nenhuma
+  consome a intenção pendente de outra.
+- As faturas «manuais» antigas arquivadas pela migração aparecem na lista
+  de apagadas recuperáveis e podem ser restauradas; restauradas ficam
+  visíveis numa secção própria, fora dos cálculos e sem voltar a ser
+  arquivadas pela migração.

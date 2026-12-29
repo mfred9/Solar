@@ -79,5 +79,5 @@ test('N165 API excedente: invertido 400 sem gravar; válido grava e repetir não
   r = await call(excedente, { method: 'POST', body: valid });
   assert.equal(r.statusCode, 200); assert.equal(r.body.status, 'added');
   r = await call(excedente, { method: 'POST', body: valid });
-  assert.equal(r.body.status, 'same'); assert.equal(kv.size, 1);
+  assert.equal(r.body.status, 'same'); assert.equal([...kv.keys()].filter(k => k.startsWith('fatura:') || k.startsWith('excedente:')).length, 1); // + auditoria N150
 });
