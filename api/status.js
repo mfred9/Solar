@@ -1,8 +1,10 @@
 // Estado das ligações: base de dados e Fox. Mostrado no topo do painel.
 const db = require('../lib/db');
+const { applyApiHeaders } = require('../lib/headers');
 const { foxReport } = require('../lib/fox');
 
 module.exports = async (req, res) => {
+  applyApiHeaders(res);
   if (!(await db.authOk(req, res))) return;
   const out = { db: {}, fox: {} };
 

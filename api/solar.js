@@ -1,5 +1,6 @@
 // Dados em tempo quase real da Fox: ?action=day&date=AAAA-MM-DD | ?action=now | ?action=total
 const db = require('../lib/db');
+const { applyApiHeaders } = require('../lib/headers');
 const { foxHistory, foxGeneration } = require('../lib/fox');
 
 const TZ = process.env.FOX_TZ || 'Europe/Lisbon';
@@ -45,6 +46,7 @@ function bucket(series) {
 const kwh = a => a ? +(a.reduce((s, v) => s + Math.max(0, v || 0), 0) * 5 / 60).toFixed(2) : null; // kW em passos de 5 min
 
 module.exports = async (req, res) => {
+  applyApiHeaders(res);
   if (!(await db.authOk(req, res))) return;
   const a = req.query.action;
   res.setHeader('Cache-Control', 'private, max-age=60');

@@ -1,9 +1,11 @@
 // Relatórios de energia da Fox: ?year=2026 (12 meses) | ?year&month (dias) | ?year&month&day (horas).
 // A chave fica só no servidor (variáveis de ambiente), nunca no browser.
 const db = require('../lib/db');
+const { applyApiHeaders } = require('../lib/headers');
 const { foxReport } = require('../lib/fox');
 
 module.exports = async (req, res) => {
+  applyApiHeaders(res);
   if (!(await db.authOk(req, res))) return;
   const year = parseInt(req.query.year, 10);
   const month = req.query.month ? parseInt(req.query.month, 10) : undefined;

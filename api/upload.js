@@ -1,11 +1,13 @@
 // Recebe dias completos lidos do Excel da E-Redes e grava-os sem duplicar.
 // Chave de cada dia: eredes:day:AAAA-MM-DD  (gravar o mesmo dia outra vez não cria duplicados).
 const db = require('../lib/db');
+const { applyApiHeaders } = require('../lib/headers');
 
 const OK_LENGTHS = [92, 96, 100]; // 96 intervalos de 15 min; 92/100 nos dias de mudança de hora
 const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
 
 module.exports = async (req, res) => {
+  applyApiHeaders(res);
   if (req.method !== 'POST') return res.status(405).json({ error: 'Use POST.' });
   if (!(await db.authOk(req, res))) return;
   const days = req.body && req.body.days;
